@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "registry": {
+      "enabled": true,
+      "type": "http",
+      "url": "$REGISTRY_MCP_URL",
+      "tool_name_prefix": false,
+      "oauth": {
+        "enabled": true,
+        "grant_type": "client_credentials",
+        "token_url": "$REGISTRY_TOKEN_URL",
+        "client_id": "$REGISTRY_DISCOVERY_CLIENT_ID",
+        "client_secret": "$REGISTRY_DISCOVERY_CLIENT_SECRET"
+      }
+    }
+  },
+  "mcpInterceptors": ["deerflow_enterprise.registry:build_registry_interceptor"]
+}

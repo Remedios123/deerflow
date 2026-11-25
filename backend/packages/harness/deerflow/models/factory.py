@@ -37,6 +37,7 @@ _MODEL_METADATA_FIELDS: frozenset[str] = frozenset(
         # Runtime/UI metadata used to size the context indicator. Provider
         # clients do not accept this as a model-constructor argument.
         "context_window",
+        "summarization_trigger_tokens",
         # Presentation-only metadata (consumed by the console's cost
         # display) — must never reach the provider client, which would
         # forward unknown kwargs into the completion request payload.

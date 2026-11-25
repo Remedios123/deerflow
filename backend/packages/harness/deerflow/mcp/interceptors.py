@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from typing import Any, Literal
 
@@ -14,6 +15,23 @@ from deerflow.mcp.user_scoped_auth import build_user_scoped_auth_interceptor
 from deerflow.reflection import resolve_variable
 
 logger = logging.getLogger(__name__)
+_required_interceptor_paths: set[str] = set()
+
+
+def require_mcp_tool_interceptor(path: str):
+    """Require an operator extension's gate until its lifecycle releases it.
+
+    Optional builders retain the upstream log-and-skip behavior. Mandatory
+    security gates must survive client rebuilds and missing runtime config.
+    """
+    if not isinstance(path, str) or ":" not in path:
+        raise ValueError("A required interceptor must be a module:builder path")
+    _required_interceptor_paths.add(path)
+
+    def release():
+        _required_interceptor_paths.discard(path)
+
+    return release
 
 
 def build_mcp_tool_interceptors(
@@ -58,14 +76,26 @@ def build_mcp_tool_interceptors(
             type(raw_value).__name__,
         )
     raw_paths = normalize_mcp_interceptor_paths(raw_value)
+    required = frozenset(_required_interceptor_paths)
+    if required - set(raw_paths):
+        raise RuntimeError("A required MCP security interceptor is missing from the connection configuration")
 
     for interceptor_path in raw_paths:
         try:
             builder = resolver(interceptor_path)
-            interceptor = builder()
+            # Connection-aware builders can distinguish deployment and personal
+            # destinations. Existing zero-argument extension builders remain valid.
+            try:
+                parameters = inspect.signature(builder).parameters
+            except (ValueError, TypeError):
+                parameters = {}
+            available = {"extensions_config": extensions_config, "connection_scope": connection_scope}
+            interceptor = builder(**{name: value for name, value in available.items() if name in parameters})
             if callable(interceptor):
                 interceptors.append(interceptor)
                 target_logger.info("Loaded MCP interceptor: %s", interceptor_path)
+            elif interceptor_path in required:
+                raise TypeError("A required MCP security interceptor builder returned no callable gate")
             elif interceptor is not None:
                 target_logger.warning(
                     "Builder %s returned non-callable %s; skipping",
@@ -73,6 +103,8 @@ def build_mcp_tool_interceptors(
                     type(interceptor).__name__,
                 )
         except Exception:
+            if interceptor_path in required:
+                raise
             target_logger.warning(
                 f"Failed to load MCP interceptor {interceptor_path}",
                 exc_info=True,

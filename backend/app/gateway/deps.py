@@ -328,6 +328,11 @@ def credentials_key_consumers(config: AppConfig) -> list[str]:
     listed here; their store loads the key on first use.
     """
     consumers: list[str] = []
+    from app.gateway.identity_adapter import get_identity_adapter
+
+    adapter = get_identity_adapter()
+    if adapter is not None and getattr(adapter, "uses_credentials_cipher", False):
+        consumers.append("DEER_FLOW_IDENTITY_ADAPTER")
     connections = getattr(config, "channel_connections", None)
     if connections is not None and getattr(connections, "enabled", False):
         # ChannelConnectionRepository encrypts per-connection credentials, and

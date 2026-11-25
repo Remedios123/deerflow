@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field, TypeAdapter, field_validator
 
 from deerflow.config.reload_boundary import format_field_description
 
@@ -40,6 +40,21 @@ class OIDCProviderConfig(BaseModel):
         default_factory=list,
         description="If non-empty, only allow users whose email domain is in this list (e.g. ['example.com'])",
     )
+    email_fallback_domain: str | None = Field(
+        default=None,
+        description="Explicit internal placeholder domain for SSO users without an email; never used for email verification or admin promotion.",
+    )
+
+    @field_validator("email_fallback_domain")
+    @classmethod
+    def _validate_email_fallback_domain(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, str) or value != value.strip() or "@" in value:
+            raise ValueError("email_fallback_domain must be a valid email domain")
+        address = TypeAdapter(EmailStr).validate_python("sso-placeholder@" + value)
+        return str(address).rsplit("@", 1)[1]
+
     admin_emails: list[str] = Field(
         default_factory=list,
         description="Users with these email addresses are automatically granted the admin role on first login",

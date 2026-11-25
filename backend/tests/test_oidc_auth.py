@@ -999,3 +999,38 @@ def test_oidc_callback_provider_error_log_without_description(monkeypatch, caplo
     assert response.status_code == 302
     [record] = [r for r in caplog.records if r.name == "app.gateway.routers.auth"]
     assert record.getMessage() == "OIDC provider returned error for keycloak: access_denied (description: None)"
+
+
+@pytest.mark.asyncio
+async def test_oidc_optional_email_uses_stable_subject_without_admin_promotion():
+    local = AsyncMock()
+    local.get_user_by_oauth.return_value = None
+    local.get_user_by_email.return_value = None
+    local.create_oauth_user.return_value = User(email="placeholder@example.com", password_hash=None)
+    config = _provider_config(email_fallback_domain="sso.internal", admin_emails=["000123@sso.internal"])
+    first = _identity(subject="employee-a", email="", email_verified=False)
+    await get_or_provision_oidc_user("keycloak", config, first, local)
+    email_a = local.create_oauth_user.await_args.kwargs["email"]
+    assert email_a.endswith("@sso.internal")
+    assert local.create_oauth_user.await_args.kwargs["system_role"] == "user"
+    await get_or_provision_oidc_user("keycloak", config, _identity(subject="employee-b", email="", email_verified=False), local)
+    assert local.create_oauth_user.await_args.kwargs["email"] != email_a
+
+
+def test_oidc_identity_keeps_provider_tokens_out_of_repr():
+    identity = OIDCIdentity(provider="keycloak", subject="s1", email="", email_verified=False, name=None, claims={}, tokens={"access_token": "sentinel-access"})
+    assert "sentinel-access" not in repr(identity)
+
+
+@pytest.mark.asyncio
+async def test_oidc_missing_email_still_rejected_without_opt_in():
+    local = AsyncMock()
+    local.get_user_by_oauth.return_value = None
+    with pytest.raises(HTTPException) as error:
+        await get_or_provision_oidc_user("keycloak", _provider_config(require_verified_email=False), _identity(email=""), local)
+    assert error.value.status_code == 403
+
+
+def test_oidc_fallback_domain_must_be_valid_for_storage():
+    with pytest.raises(ValueError):
+        _provider_config(email_fallback_domain="invalid domain")

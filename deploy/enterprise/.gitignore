@@ -1,0 +1,9 @@
+private/
+generated/
+*.env
+config.yaml
+enterprise.json
+extensions_config.json
+*.pem
+*.key
+*.credential

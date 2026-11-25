@@ -71,3 +71,7 @@ config.yaml.bak
 
 # Monocle agent-observability trace output (local file exporter)
 .monocle/
+
+# Generated enterprise build inputs and local deployment work records
+/.enterprise-build/
+/.superpowers/

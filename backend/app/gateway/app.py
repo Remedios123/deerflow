@@ -1215,6 +1215,11 @@ This gateway provides runtime endpoints for agent runs plus custom endpoints for
         ],
     )
 
+    # An operator-installed identity adapter must load before serving requests.
+    from app.gateway.identity_adapter import get_identity_adapter
+
+    get_identity_adapter()
+
     # Auth: reject unauthenticated requests to non-public paths (fail-closed safety net)
     app.add_middleware(AuthMiddleware)
 

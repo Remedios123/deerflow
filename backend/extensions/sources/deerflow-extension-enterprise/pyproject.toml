@@ -1,0 +1,26 @@
+[project]
+name = "deerflow-extension-enterprise"
+version = "0.1.2"
+description = "Employee-scoped enterprise SSO, model grants and Registry MCP integration"
+requires-python = ">=3.12"
+dependencies = ["httpx>=0.28,<1", "deerflow-harness", "deerflow-extension-api", "fastapi>=0.115,<1", "cryptography>=44"]
+
+[project.entry-points."deerflow.extensions"]
+enterprise = "deerflow_enterprise:install"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["deerflow_enterprise"]
+
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "deerflow_enterprise/**/*.py" }]
+
+[tool.ruff]
+line-length = 240
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]

@@ -1,0 +1,17 @@
+{
+  "verified_at": "2026-11-25",
+  "code_base": "339bd42e2b0ca45acb2d0231d070683f38087cc8",
+  "frontend_difference": "Only four embedded deployment documentation pages differ from the code base; frontend application code and dependency locks are unchanged.",
+  "backend": {
+    "image": "ghcr.io/bytedance/deer-flow-backend:sha-4223e07",
+    "digest": "sha256:faf7a74eec4a3897dd32cef8abcd38858fded47560661813970e05981e35d7da",
+    "amd64_digest": "sha256:502593b05b070ea5567f5dbf9985493c61a260f2bea21aac0274261265254a34",
+    "revision": "4223e0710c2061d6047c7988ec6552611764e5f4"
+  },
+  "frontend": {
+    "image": "ghcr.io/bytedance/deer-flow-frontend:sha-4223e07",
+    "digest": "sha256:61fa2096265e277046f36f64d6e2c5ece91e76b8203463ba4b91ad77ae439fb9",
+    "amd64_digest": "sha256:9129b1995d66d1e097cade9e84df03ccee85e32143f9473d0731a557be62f5f1",
+    "revision": "4223e0710c2061d6047c7988ec6552611764e5f4"
+  }
+}

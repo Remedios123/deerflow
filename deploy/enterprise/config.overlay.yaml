@@ -1,0 +1,56 @@
+# Initializer merges this operator overlay into the pinned upstream example.
+models: []
+lead_prompt_overlay:
+  append: >-
+    企业业务工具通过 Registry 获取。先使用 search_registry_tools，max_results 固定为 5；
+    再使用 invoke_tool，保留搜索返回的 server_path、tool_name 和 expected_schema_version。
+    Schema 变化后重新搜索。权限错误不要切换其他身份，不要自动重放可能已执行的写调用。
+plugins:
+  - name: enterprise
+    package: deerflow-extension-enterprise
+    use: deerflow_enterprise:install
+    enabled: true
+    required: true
+    config: {}
+auth:
+  local:
+    allow_registration: false
+  oidc:
+    enabled: true
+    frontend_base_url: $DEER_FLOW_PUBLIC_ORIGIN
+    providers:
+      mcp-gateway:
+        display_name: 企业工号登录
+        issuer: $KEYCLOAK_ISSUER
+        client_id: $KEYCLOAK_CLIENT_ID
+        client_secret: $KEYCLOAK_CLIENT_SECRET
+        redirect_uri: $KEYCLOAK_REDIRECT_URI
+        scopes: [openid, profile, offline_access]
+        require_verified_email: false
+        email_fallback_domain: sso.internal
+        admin_emails: []
+sandbox:
+  use: deerflow.sandbox.local:LocalSandboxProvider
+tool_search:
+  enabled: false
+llm_call:
+  retry_max_attempts: 1
+database:
+  backend: sqlite
+  sqlite_dir: $DEER_FLOW_DATABASE_DIR
+run_events:
+  backend: db
+memory:
+  enabled: true
+  manager_class: deerflow_enterprise.memory:EnterpriseDeerMem
+  backend_config:
+    strict_user_scope: true
+  prescreen:
+    mode: 'off'
+  signal_classification:
+    mode: 'off'
+scheduler:
+  enabled: true
+  multi_instance: false
+deployment:
+  multi_instance: false

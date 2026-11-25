@@ -516,7 +516,13 @@ async def register(request: Request, response: Response, body: RegisterRequest):
 
 @router.post("/logout", response_model=MessageResponse)
 async def logout(request: Request, response: Response):
-    """Logout current user by clearing the cookie."""
+    """Logout current user by clearing the cookie and delegated credentials."""
+    from app.gateway.deps import get_optional_user_from_request
+    from app.gateway.identity_adapter import get_identity_adapter
+
+    adapter = get_identity_adapter()
+    if adapter is not None:
+        await adapter.signed_out(request, await get_optional_user_from_request(request))
     is_https = is_secure_request(request)
     response.delete_cookie(key=ACCESS_TOKEN_COOKIE_NAME, secure=is_https, samesite="lax")
     response.delete_cookie(key=CSRF_COOKIE_NAME, secure=is_https, samesite="strict")
@@ -1133,6 +1139,12 @@ async def oauth_callback(
         return RedirectResponse(url=redirect, status_code=status.HTTP_302_FOUND)
 
     user = result["user"]
+
+    from app.gateway.identity_adapter import get_identity_adapter
+
+    adapter = get_identity_adapter()
+    if adapter is not None:
+        await adapter.signed_in(request, user, provider, provider_config, identity)
 
     # ── Issue DeerFlow session ───────────────────────────────────────
     token = create_access_token(str(user.id), token_version=user.token_version)

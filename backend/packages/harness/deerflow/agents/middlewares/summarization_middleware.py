@@ -1380,6 +1380,10 @@ def create_summarization_middleware(
     # profile-less model instead of reporting "compaction is disabled". The factory
     # attaches a profile from a declared ``context_window``, so this path is
     # reached only when the model's capacity is genuinely unknown.
+    run_profile = resolved_app_config.get_model_config(anchor_name) if anchor_name else None
+    model_trigger = getattr(run_profile, "summarization_trigger_tokens", None)
+    if model_trigger is not None:
+        trigger = ("tokens", model_trigger)
     trigger, keep_tuple, has_usable_trigger = _drop_unusable_fraction_clauses(anchor_model, trigger, keep or config.keep.to_tuple())
     if not has_usable_trigger:
         logger.warning(

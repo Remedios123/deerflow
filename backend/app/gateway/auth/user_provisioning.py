@@ -8,6 +8,7 @@ a 409 instead, so an SSO login can never seize a local password account.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 
 from fastapi import HTTPException, status
@@ -48,23 +49,30 @@ async def get_or_provision_oidc_user(
             )
         return {"user": existing, "created": False}
 
+    # Email-less identities explicitly opt in; the placeholder is not a
+    # real email claim and must never confer an admin role or domain grant.
+    synthesized_email = not identity.email and bool(provider_config.email_fallback_domain)
+    if synthesized_email:
+        stable = f"{provider_id}\0{provider_config.issuer}\0{identity.subject}"
+        email = f"sso-{hashlib.sha256(stable.encode()).hexdigest()[:32]}@{provider_config.email_fallback_domain}"
+    else:
+        email = identity.email.lower()
+
     # 2. Verified email requirement
-    if provider_config.require_verified_email and not identity.email_verified:
+    if provider_config.require_verified_email and not identity.email_verified and not synthesized_email:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=("Your email could not be verified by the identity provider. Please contact your administrator."),
         )
 
-    if not identity.email:
+    if not email:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="The identity provider did not provide an email address.",
         )
 
-    email = identity.email.lower()
-
-    # 3. Domain restriction
-    if provider_config.allowed_email_domains:
+    # 3. Real email domain restriction; the placeholder is operator-configured.
+    if provider_config.allowed_email_domains and not synthesized_email:
         domain = email.rsplit("@", 1)[-1]
         if domain not in {d.lower().lstrip("@") for d in provider_config.allowed_email_domains}:
             raise HTTPException(
@@ -90,7 +98,7 @@ async def get_or_provision_oidc_user(
             detail="Automatic account creation is disabled. Contact your administrator.",
         )
 
-    role = _resolve_role(email, provider_config.admin_emails)
+    role = "user" if synthesized_email else _resolve_role(email, provider_config.admin_emails)
     try:
         user = await local_provider.create_oauth_user(
             email=email,

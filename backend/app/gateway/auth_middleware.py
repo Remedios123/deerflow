@@ -245,6 +245,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
         try:
             verified_user_id = str(user.id) if auth_source in {AUTH_SOURCE_SESSION, AUTH_SOURCE_PAT} else None
             with bind_authenticated_user(verified_user_id):
-                return await call_next(request)
+                from app.gateway.identity_adapter import call_with_identity_adapter
+
+                return await call_with_identity_adapter(request, user, call_next)
         finally:
             reset_current_user(token)

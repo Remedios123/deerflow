@@ -1,0 +1,11 @@
+{
+  "resolve_url": "https://REPLACE_MODEL_AUTH_HOST/chatApi/chatai/claude/auth/v1/resolve",
+  "resolve_host_header": null,
+  "model_hosts": [
+    "REPLACE_NEWAPI_HOST"
+  ],
+  "provider_id": "mcp-gateway",
+  "employee_claim": "employee_id",
+  "registry_server": "registry",
+  "registry_url": "https://REPLACE_REGISTRY_HOST/airegistry-tools/mcp"
+}

@@ -175,6 +175,11 @@ class ModelConfig(BaseModel):
         description="Extra settings to be passed to the model when thinking is disabled",
     )
     supports_vision: bool = Field(default_factory=lambda: False, description="Whether the model supports vision/image inputs")
+    summarization_trigger_tokens: int | None = Field(
+        default=None,
+        gt=0,
+        description="Optional per-model absolute compaction trigger. Overrides the global trigger for this run model; never sent to the provider.",
+    )
     context_window: int | None = Field(
         default=None,
         gt=0,
@@ -200,7 +205,7 @@ class ModelConfig(BaseModel):
         ),
     )
 
-    @field_validator("stream_chunk_timeout", "context_window", mode="before")
+    @field_validator("stream_chunk_timeout", "context_window", "summarization_trigger_tokens", mode="before")
     @classmethod
     def _reject_boolean_numeric_settings(cls, value: object, info: ValidationInfo) -> object:
         return reject_boolean(value, info, kind="a number")

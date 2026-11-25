@@ -2188,3 +2188,25 @@ def test_first_turn_long_analysis_preserves_current_request() -> None:
     summarized_ids = [m.id for m in ev.messages_to_summarize]
     assert len(summarized_ids) > 0
     assert "ai1" in summarized_ids
+
+
+@pytest.mark.parametrize("threshold", [130000, 83200])
+def test_factory_uses_run_model_absolute_compaction_threshold(threshold):
+    profile = ModelConfig(
+        name="employee-model",
+        use="langchain_openai:ChatOpenAI",
+        model="employee-wire-model",
+        base_url="https://newapi.example/v1",
+        api_key="placeholder",
+        context_window=200000,
+        summarization_trigger_tokens=threshold,
+    )
+    config = AppConfig(
+        models=[profile],
+        sandbox=SandboxConfig(use="deerflow.sandbox.local:LocalSandboxProvider"),
+        memory=MemoryConfig(enabled=False),
+        summarization=SummarizationConfig(enabled=True, trigger=ContextSize(type="fraction", value=0.8)),
+    )
+    middleware = create_summarization_middleware(app_config=config, run_model_name="employee-model")
+    assert middleware is not None
+    assert middleware.trigger == ("tokens", threshold)
