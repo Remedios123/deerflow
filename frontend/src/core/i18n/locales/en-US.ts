@@ -2837,6 +2837,7 @@ export const enUS: Translations = {
     account: {
       profileTitle: "Profile",
       email: "Email",
+      employeeId: "Employee ID",
       role: "Role",
       ssoProvider: "SSO",
       changePasswordTitle: "Change Password",

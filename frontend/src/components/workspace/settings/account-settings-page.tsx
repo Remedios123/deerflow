@@ -15,7 +15,8 @@ import { SettingsSection } from "./settings-section";
 export function AccountSettingsPage() {
   const { user, logout } = useAuth();
   const { t } = useI18n();
-  const isSsoUser = Boolean(user?.oauth_provider);
+  const ssoProvider = user?.oauth_provider;
+  const employeeId = user?.employee_id;
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -75,22 +76,26 @@ export function AccountSettingsPage() {
         <div className="space-y-2">
           <div className="grid grid-cols-[max-content_max-content] items-center gap-4">
             <span className="text-muted-foreground text-sm">
-              {t.settings.account.email}
+              {employeeId
+                ? t.settings.account.employeeId
+                : t.settings.account.email}
             </span>
-            <span className="text-sm font-medium">{user?.email ?? "—"}</span>
+            <span className="text-sm font-medium">
+              {employeeId ?? user?.email ?? "—"}
+            </span>
             <span className="text-muted-foreground text-sm">
               {t.settings.account.role}
             </span>
             <span className="text-sm font-medium capitalize">
               {user?.system_role ?? "—"}
             </span>
-            {isSsoUser && (
+            {ssoProvider && (
               <>
                 <span className="text-muted-foreground text-sm">
                   {t.settings.account.ssoProvider}
                 </span>
                 <span className="text-sm font-medium capitalize">
-                  {user?.oauth_provider}
+                  {ssoProvider === "mcp-gateway" ? "CAS" : ssoProvider}
                 </span>
               </>
             )}
@@ -98,7 +103,7 @@ export function AccountSettingsPage() {
         </div>
       </SettingsSection>
 
-      {!isSsoUser ? (
+      {user && !ssoProvider && (
         <SettingsSection
           title={t.settings.account.changePasswordTitle}
           description={t.settings.account.changePasswordDescription}
@@ -140,18 +145,6 @@ export function AccountSettingsPage() {
                 : t.settings.account.updatePassword}
             </Button>
           </form>
-        </SettingsSection>
-      ) : (
-        <SettingsSection
-          title={t.settings.account.changePasswordTitle}
-          description={t.settings.account.ssoPasswordDescription}
-        >
-          <p className="text-muted-foreground text-sm">
-            {t.settings.account.ssoPasswordMessage.replace(
-              "{provider}",
-              user?.oauth_provider ?? "",
-            )}
-          </p>
         </SettingsSection>
       )}
 

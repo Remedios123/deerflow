@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 from types import SimpleNamespace
 
@@ -19,12 +20,14 @@ async def test_asgi_model_list_and_detached_task_keep_authenticated_employee_sco
     import app.gateway.auth_middleware as auth_middleware
     import app.gateway.deps as deps
     import app.gateway.identity_adapter as host_adapter
+    import app.gateway.routers.auth as auth_router
     import app.gateway.routers.models as models_router
     import deerflow.config.app_config as config_module
     from app.gateway.auth.config import AuthConfig
     from app.gateway.auth.jwt import create_access_token
     from app.gateway.auth.models import User
     from deerflow.config.app_config import AppConfig, get_app_config
+    from deerflow.config.auth_config import OIDCProviderConfig
     from deerflow.runtime.user_context import get_authenticated_user_id
 
     import deerflow_enterprise.gateway as gateway
@@ -45,11 +48,14 @@ async def test_asgi_model_list_and_detached_task_keep_authenticated_employee_sco
     users = {name: User(email=f"{name}@example.com", oauth_provider="mcp-gateway", oauth_id="subject-" + name) for name in ("alice", "bob")}
     users["admin"] = User(email="admin@example.com", system_role="admin")
     service.owner_validator = lambda owner: next((user for user in users.values() if str(user.id) == owner), None)
-    provider = SimpleNamespace(issuer="https://sso.example/realms/staff")
+    provider = OIDCProviderConfig(display_name="CAS", issuer="https://sso.example/realms/staff", client_id="test", email_fallback_domain="sso.internal")
+    identity_key = f"mcp-gateway\0{provider.issuer}\0{users['alice'].oauth_id}"
+    users["alice"].email = f"sso-{hashlib.sha256(identity_key.encode()).hexdigest()[:32]}@sso.internal"
     for name in ("alice", "bob"):
         user = users[name]
         service.signed_in(str(user.id), SimpleNamespace(subject="subject-" + name, claims={"employee_id": name}, tokens={"access_token": "staff-" + name, "expires_in": 600}), provider)
     base = AppConfig(models=[], sandbox={"use": "deerflow.sandbox.local:LocalSandboxProvider"})
+    base.auth.oidc.providers["mcp-gateway"] = provider
     monkeypatch.setattr(config_module, "_app_config", base)
     monkeypatch.setattr(config_module, "_app_config_is_custom", True)
     monkeypatch.setattr(gateway, "get_service", lambda: service)
@@ -65,6 +71,7 @@ async def test_asgi_model_list_and_detached_task_keep_authenticated_employee_sco
     app = FastAPI()
     app.add_middleware(auth_middleware.AuthMiddleware)
     app.include_router(models_router.router)
+    app.include_router(auth_router.router)
     release = asyncio.Event()
     tasks = []
 
@@ -82,6 +89,11 @@ async def test_asgi_model_list_and_detached_task_keep_authenticated_employee_sco
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             for name in ("alice", "bob"):
                 client.cookies.set("access_token", cookies[name])
+                profile = await client.get("/api/v1/auth/me")
+                assert profile.status_code == 200, profile.text
+                assert profile.json().get("employee_id") == ("alice" if name == "alice" else None)
+                assert profile.json()["email"] == users[name].email
+                assert "staff-" not in profile.text
                 response = await client.get("/api/models")
                 assert response.status_code == 200, response.text
                 assert [model["name"] for model in response.json()["models"]] == ["model-" + name]
@@ -89,6 +101,9 @@ async def test_asgi_model_list_and_detached_task_keep_authenticated_employee_sco
                 response = await client.post("/api/runs/owner-test")
                 assert response.status_code == 200, response.text
             client.cookies.set("access_token", cookies["admin"])
+            profile = await client.get("/api/v1/auth/me")
+            assert profile.status_code == 200, profile.text
+            assert profile.json().get("employee_id") is None
             response = await client.get("/api/models")
             assert response.status_code == 200, response.text
             assert response.json()["models"] == []

@@ -600,7 +600,11 @@ async def change_password(request: Request, response: Response, body: ChangePass
     return MessageResponse(message="Password changed successfully")
 
 
-@router.get("/me", response_model=UserResponse)
+class CurrentUserResponse(UserResponse):
+    employee_id: str | None = Field(None, description="Verified employee ID displayed for an SSO account without an email")
+
+
+@router.get("/me", response_model=CurrentUserResponse)
 async def get_me(request: Request):
     """Get current authenticated user info, including effective permissions."""
     user = await get_current_user_from_request(request)
@@ -615,13 +619,21 @@ async def get_me(request: Request):
         from app.gateway.authz import resolve_route_permissions_for_request
 
         permissions = await resolve_route_permissions_for_request(request, user)
-    return UserResponse(
+    employee_id = None
+    if user.oauth_provider:
+        from app.gateway.identity_adapter import get_identity_adapter
+
+        lookup = getattr(get_identity_adapter(), "employee_id_for_profile", None)
+        if callable(lookup):
+            employee_id = await lookup(user)
+    return CurrentUserResponse(
         id=str(user.id),
         email=user.email,
         system_role=user.system_role,
         needs_setup=user.needs_setup,
         oauth_provider=user.oauth_provider,
         permissions=permissions,
+        employee_id=employee_id,
     )
 
 

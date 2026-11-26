@@ -40,6 +40,29 @@ class EnterpriseIdentityAdapter:
         except (CatalogError, CredentialError):
             raise HTTPException(403, "Enterprise sign-in could not be bound to a verified employee. Contact the administrator.") from None
 
+    async def employee_id_for_profile(self, user) -> str | None:
+        from app.gateway.auth.user_provisioning import oidc_placeholder_email
+        from deerflow.config.app_config import get_app_config
+
+        service = await asyncio.to_thread(get_service)
+        provider_id = user.oauth_provider
+        if provider_id != service.settings.provider_id or not user.oauth_id:
+            return None
+        config = await asyncio.to_thread(get_app_config, use_runtime_override=False)
+        provider = config.auth.oidc.providers.get(provider_id)
+        if provider is None or not provider.email_fallback_domain:
+            return None
+        if user.email != oidc_placeholder_email(provider_id, provider.issuer, user.oauth_id, provider.email_fallback_domain):
+            return None
+        try:
+            record = await asyncio.to_thread(service.store.load, str(user.id))
+        except CredentialError:
+            return None
+        if not record or (record.get("provider"), record.get("issuer"), record.get("subject")) != (provider_id, provider.issuer, user.oauth_id):
+            return None
+        employee_id = record.get("employee_id")
+        return employee_id if isinstance(employee_id, str) and employee_id else None
+
     async def signed_out(self, request, user):
         if user is not None:
             service = await asyncio.to_thread(get_service)

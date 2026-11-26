@@ -20,6 +20,11 @@ from deerflow.config.auth_config import OIDCProviderConfig
 logger = logging.getLogger(__name__)
 
 
+def oidc_placeholder_email(provider_id: str, issuer: str, subject: str, domain: str) -> str:
+    stable = f"{provider_id}\0{issuer}\0{subject}"
+    return f"sso-{hashlib.sha256(stable.encode()).hexdigest()[:32]}@{domain}"
+
+
 async def get_or_provision_oidc_user(
     provider_id: str,
     provider_config: OIDCProviderConfig,
@@ -51,12 +56,9 @@ async def get_or_provision_oidc_user(
 
     # Email-less identities explicitly opt in; the placeholder is not a
     # real email claim and must never confer an admin role or domain grant.
-    synthesized_email = not identity.email and bool(provider_config.email_fallback_domain)
-    if synthesized_email:
-        stable = f"{provider_id}\0{provider_config.issuer}\0{identity.subject}"
-        email = f"sso-{hashlib.sha256(stable.encode()).hexdigest()[:32]}@{provider_config.email_fallback_domain}"
-    else:
-        email = identity.email.lower()
+    fallback_domain = provider_config.email_fallback_domain if not identity.email else None
+    synthesized_email = bool(fallback_domain)
+    email = oidc_placeholder_email(provider_id, provider_config.issuer, identity.subject, fallback_domain) if fallback_domain else identity.email.lower()
 
     # 2. Verified email requirement
     if provider_config.require_verified_email and not identity.email_verified and not synthesized_email:

@@ -4,6 +4,11 @@ FROM ${UPSTREAM_FRONTEND_IMAGE} AS build
 WORKDIR /app/frontend
 COPY ["frontend/src/app/(auth)/login/page.tsx", "src/app/(auth)/login/page.tsx"]
 COPY frontend/src/components/workspace/input-box.tsx src/components/workspace/input-box.tsx
+COPY frontend/src/components/workspace/settings/account-settings-page.tsx src/components/workspace/settings/account-settings-page.tsx
+COPY frontend/src/core/auth/types.ts src/core/auth/types.ts
+COPY frontend/src/core/i18n/locales/types.ts src/core/i18n/locales/types.ts
+COPY frontend/src/core/i18n/locales/en-US.ts src/core/i18n/locales/en-US.ts
+COPY frontend/src/core/i18n/locales/zh-CN.ts src/core/i18n/locales/zh-CN.ts
 RUN sed -i "/^const config = {/a\  experimental: { webpackMemoryOptimizations: true }," next.config.js
 RUN --network=none rm -rf .next && \
     SKIP_ENV_VALIDATION=1 NEXT_CONFIG_BUILD_OUTPUT=standalone NEXT_TELEMETRY_DISABLED=1 DEER_FLOW_INTERNAL_GATEWAY_BASE_URL=http://gateway:8001 \

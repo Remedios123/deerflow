@@ -2328,6 +2328,7 @@ export interface Translations {
     account: {
       profileTitle: string;
       email: string;
+      employeeId: string;
       role: string;
       changePasswordTitle: string;
       changePasswordDescription: string;

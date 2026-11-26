@@ -2666,6 +2666,7 @@ export const zhCN: Translations = {
     account: {
       profileTitle: "个人信息",
       email: "邮箱",
+      employeeId: "工号",
       role: "角色",
       ssoProvider: "SSO",
       changePasswordTitle: "修改密码",
