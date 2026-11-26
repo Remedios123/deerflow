@@ -4,9 +4,10 @@ FROM ${UPSTREAM_FRONTEND_IMAGE} AS build
 WORKDIR /app/frontend
 COPY ["frontend/src/app/(auth)/login/page.tsx", "src/app/(auth)/login/page.tsx"]
 COPY frontend/src/components/workspace/input-box.tsx src/components/workspace/input-box.tsx
+RUN sed -i "/^const config = {/a\  experimental: { webpackMemoryOptimizations: true }," next.config.js
 RUN --network=none rm -rf .next && \
     SKIP_ENV_VALIDATION=1 NEXT_CONFIG_BUILD_OUTPUT=standalone NEXT_TELEMETRY_DISABLED=1 DEER_FLOW_INTERNAL_GATEWAY_BASE_URL=http://gateway:8001 \
-    CIRCLE_NODE_TOTAL=2 RAYON_NUM_THREADS=2 NODE_OPTIONS=--max-old-space-size=3072 \
+    CIRCLE_NODE_TOTAL=2 RAYON_NUM_THREADS=2 NODE_OPTIONS=--max-old-space-size=3584 \
     node node_modules/next/dist/bin/next build --webpack && \
     node scripts/build-search-index.mjs
 

@@ -461,7 +461,7 @@ export function InputBox({
   const { thread, isMock } = useThread();
   const canCreateRuns =
     canCreateRunsByPermission &&
-    (user?.system_role !== "admin" || models.length > 0 || isMock);
+    (user?.system_role !== "admin" || models.length > 0 || isMock === true);
   const canSendBusyInput = !!onBusySubmit && canCreateRuns;
   const { attachments, textInput } = usePromptInputController();
   const setTextInput = textInput.setInput;
