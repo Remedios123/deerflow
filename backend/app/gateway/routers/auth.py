@@ -1021,6 +1021,7 @@ async def oauth_login(
         state=state_value,
         nonce=nonce_value,
         code_challenge=code_challenge,
+        identity_provider_hint=provider_config.identity_provider_hint,
     )
 
     # Set signed state cookie

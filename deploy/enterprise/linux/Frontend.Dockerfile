@@ -1,0 +1,20 @@
+# Reuse the upstream frontend dependencies, then ship only the rebuilt runtime.
+ARG UPSTREAM_FRONTEND_IMAGE=ghcr.io/bytedance/deer-flow-frontend@sha256:61fa2096265e277046f36f64d6e2c5ece91e76b8203463ba4b91ad77ae439fb9
+FROM ${UPSTREAM_FRONTEND_IMAGE} AS build
+WORKDIR /app/frontend
+COPY ["frontend/src/app/(auth)/login/page.tsx", "src/app/(auth)/login/page.tsx"]
+COPY frontend/src/components/workspace/input-box.tsx src/components/workspace/input-box.tsx
+RUN --network=none rm -rf .next && \
+    SKIP_ENV_VALIDATION=1 NEXT_CONFIG_BUILD_OUTPUT=standalone NEXT_TELEMETRY_DISABLED=1 DEER_FLOW_INTERNAL_GATEWAY_BASE_URL=http://gateway:8001 \
+    CIRCLE_NODE_TOTAL=2 RAYON_NUM_THREADS=2 NODE_OPTIONS=--max-old-space-size=3072 \
+    node node_modules/next/dist/bin/next build --webpack && \
+    node scripts/build-search-index.mjs
+
+FROM public.ecr.aws/docker/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+WORKDIR /app/frontend
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
+COPY --from=build /app/frontend/.next/standalone ./
+COPY --from=build /app/frontend/.next/static ./.next/static
+COPY --from=build /app/frontend/public ./public
+EXPOSE 3000
+CMD ["node", "server.js"]

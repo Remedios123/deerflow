@@ -105,7 +105,8 @@ def test_model_access_failure_invalidates_employee_catalog_without_replay(status
     assert service.invalidated == ["employee-a"]
 
 
-def test_host_factory_and_employee_provider_do_not_serialize_or_send_reference(monkeypatch):
+@pytest.mark.parametrize("deepseek", [False, True])
+def test_host_factory_and_employee_provider_do_not_serialize_or_send_reference(monkeypatch, deepseek):
     from deerflow.config.app_config import AppConfig
     from deerflow.config.model_config import ModelConfig
     from deerflow.models.factory import create_chat_model
@@ -130,9 +131,9 @@ def test_host_factory_and_employee_provider_do_not_serialize_or_send_reference(m
     monkeypatch.setattr(provider, "_http_clients", http_clients)
     profile = ModelConfig(
         name="flash",
-        use="deerflow_enterprise.models:EmployeeChatOpenAI",
+        use="deerflow_enterprise.models:EmployeeChatDeepSeek" if deepseek else "deerflow_enterprise.models:EmployeeChatOpenAI",
         model="real-flash",
-        base_url="https://newapi.example/v1",
+        **({"api_base": "https://newapi.example/v1", "reasoning": {"thinking": "optional", "dialect": "openai_extra_body"}} if deepseek else {"base_url": "https://newapi.example/v1"}),
         api_key="backend-placeholder",
         max_tokens=10,
         context_window=1000,
@@ -143,8 +144,10 @@ def test_host_factory_and_employee_provider_do_not_serialize_or_send_reference(m
     config = AppConfig(models=[profile], sandbox={"use": "deerflow.sandbox.local:LocalSandboxProvider"})
     try:
         with bind_authenticated_user("employee-a"):
-            model = create_chat_model("flash", app_config=config, attach_tracing=False)
+            model = create_chat_model("flash", thinking_enabled=deepseek, app_config=config, attach_tracing=False)
             assert model.invoke("hello").content == "ok"
+        if deepseek:
+            assert observed[0][1]["thinking"] == {"type": "enabled"}
         assert observed[0][0] == "Bearer sentinel-employee-a"
         assert "enterprise_ref" not in observed[0][1]
         assert "summarization_trigger_tokens" not in observed[0][1]

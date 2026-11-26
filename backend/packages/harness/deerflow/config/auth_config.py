@@ -62,6 +62,7 @@ class OIDCProviderConfig(BaseModel):
 
     # ── PKCE / nonce ──────────────────────────────────────────────────
     pkce_enabled: bool = Field(default=True, description="Enable PKCE (S256) for the authorization code flow")
+    identity_provider_hint: str | None = Field(default=None, description="Optional Keycloak identity provider alias to use for login")
     nonce_enabled: bool = Field(default=True, description="Include and validate the nonce claim in ID tokens")
 
     # ── Endpoint overrides (for providers with non-standard discovery) ─

@@ -67,8 +67,9 @@ class EnterpriseIdentityAdapter:
                 user = await get_local_provider().get_user(owner) if owner else None
             else:
                 owner = str(user.id)
+            is_admin = user is not None and getattr(user, "system_role", None) == "admin"
             employee_user = user is not None and not getattr(user, "disabled", False) and getattr(user, "oauth_provider", None) == service.settings.provider_id
-            if employee_user and not internal and request.client is not None:
+            if employee_user and not is_admin and not internal and request.client is not None:
                 try:
                     client_ip = await _employee_client_ip(request)
                     await asyncio.to_thread(service.record_ip, owner, client_ip)
@@ -77,9 +78,10 @@ class EnterpriseIdentityAdapter:
                         raise
             if needs_models:
                 base = await asyncio.to_thread(get_app_config, use_runtime_override=False)
-                if service.settings.mode == "sso_only":
-                    if request.method not in {"GET", "HEAD"} or not path.rstrip("/").endswith("/models"):
-                        raise HTTPException(503, "Model and tool runs are disabled during SSO-only acceptance.")
+                sso_only = service.settings.mode == "sso_only"
+                if sso_only and (request.method not in {"GET", "HEAD"} or not path.rstrip("/").endswith("/models")):
+                    raise HTTPException(503, "Model and tool runs are disabled during SSO-only acceptance.")
+                if is_admin or sso_only:
                     scoped = base.model_copy(deep=True)
                     scoped.models = []
                     scoped._build_name_indexes()

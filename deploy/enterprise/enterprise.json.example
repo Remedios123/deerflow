@@ -7,5 +7,6 @@
   "provider_id": "mcp-gateway",
   "employee_claim": "employee_id",
   "registry_server": "registry",
-  "registry_url": "https://REPLACE_REGISTRY_HOST/airegistry-tools/mcp"
+  "registry_url": "https://REPLACE_REGISTRY_HOST/airegistry-tools/mcp",
+  "model_reasoning": {}
 }

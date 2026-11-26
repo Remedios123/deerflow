@@ -43,9 +43,11 @@ async def test_asgi_model_list_and_detached_task_keep_authenticated_employee_sco
 
     service = EnterpriseService(settings, CredentialStore(tmp_path, Fernet(Fernet.generate_key())), CatalogClient(settings.resolve_url, settings.model_hosts, transport=httpx.MockTransport(resolve)))
     users = {name: User(email=f"{name}@example.com", oauth_provider="mcp-gateway", oauth_id="subject-" + name) for name in ("alice", "bob")}
+    users["admin"] = User(email="admin@example.com", system_role="admin")
     service.owner_validator = lambda owner: next((user for user in users.values() if str(user.id) == owner), None)
     provider = SimpleNamespace(issuer="https://sso.example/realms/staff")
-    for name, user in users.items():
+    for name in ("alice", "bob"):
+        user = users[name]
         service.signed_in(str(user.id), SimpleNamespace(subject="subject-" + name, claims={"employee_id": name}, tokens={"access_token": "staff-" + name, "expires_in": 600}), provider)
     base = AppConfig(models=[], sandbox={"use": "deerflow.sandbox.local:LocalSandboxProvider"})
     monkeypatch.setattr(config_module, "_app_config", base)
@@ -86,6 +88,10 @@ async def test_asgi_model_list_and_detached_task_keep_authenticated_employee_sco
                 assert "sentinel-" not in response.text and "proof" not in response.text
                 response = await client.post("/api/runs/owner-test")
                 assert response.status_code == 200, response.text
+            client.cookies.set("access_token", cookies["admin"])
+            response = await client.get("/api/models")
+            assert response.status_code == 200, response.text
+            assert response.json()["models"] == []
             release.set()
             assert await asyncio.gather(*tasks) == [(str(users[name].id), "model-" + name) for name in ("alice", "bob")]
             monkeypatch.setenv("AUTH_TRUSTED_PROXIES", "127.0.0.1")

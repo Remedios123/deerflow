@@ -6,10 +6,11 @@ import asyncio
 import json
 
 import httpx
+from deerflow.models.patched_deepseek import PatchedChatDeepSeek
 from deerflow.models.patched_openai import PatchedChatOpenAI
 from deerflow.runtime.user_context import get_authenticated_user_id
 from openai import APIConnectionError, APIStatusError
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from deerflow_enterprise.catalog import CatalogError
 from deerflow_enterprise.service import get_service
@@ -60,14 +61,15 @@ def _http_clients(auth):
     return httpx.Client(auth=auth, timeout=600, follow_redirects=False), httpx.AsyncClient(auth=auth, timeout=600, follow_redirects=False)
 
 
-class EmployeeChatOpenAI(PatchedChatOpenAI):
+class _EmployeeChatModel(BaseModel):
     """Preserve the upstream factory/payload path while keeping keys out of it."""
 
     enterprise_ref: dict = Field(exclude=True, repr=False)
     enterprise_model_id: str = Field(exclude=True)
 
     def __init__(self, *, enterprise_ref: dict, enterprise_model_id: str, **kwargs):
-        auth = EmployeeModelAuth(get_service(), enterprise_ref, enterprise_model_id, str(kwargs.get("base_url", "")))
+        base_url = kwargs.get("base_url") or kwargs.get("api_base") or ""
+        auth = EmployeeModelAuth(get_service(), enterprise_ref, enterprise_model_id, str(base_url))
         http, asynchronous = _http_clients(auth)
         # Disallow caller-supplied credential/client overrides. The real key is
         # looked up at dispatch, after owner, model and destination checks.
@@ -98,3 +100,11 @@ class EmployeeChatOpenAI(PatchedChatOpenAI):
                 yield chunk
         except (APIStatusError, APIConnectionError):
             raise CatalogError("The enterprise model stream failed; its partial output is not complete.") from None
+
+
+class EmployeeChatOpenAI(_EmployeeChatModel, PatchedChatOpenAI):
+    """OpenAI-compatible transport with the employee credential boundary."""
+
+
+class EmployeeChatDeepSeek(_EmployeeChatModel, PatchedChatDeepSeek):
+    """DeepSeek thinking and tool history with the same credential boundary."""

@@ -6,7 +6,7 @@
 
 | 组件 | 处理 |
 | --- | --- |
-| Frontend | 直接复用官方 `ghcr.io/bytedance/deer-flow-frontend:sha-4223e07`，校验 digest |
+| Frontend | 校验官方 `ghcr.io/bytedance/deer-flow-frontend:sha-4223e07`，复用其依赖构建企业登录页和工作区 |
 | Gateway | 基于官方后端 `sha-4223e07` 的固定 digest，只叠加修改后的 backend、企业扩展和依赖锁 |
 | Nginx | `public.ecr.aws/docker/library/nginx:1.31.2-alpine`，挂载生成的 HTTPS 配置，不重打镜像 |
 | PostgreSQL / Redis | 官方 `postgres:17-alpine`、`redis:7-alpine` 的 ECR public 副本，不重打镜像 |
@@ -48,7 +48,7 @@ bash deploy/enterprise/linux/deploy.sh init https://agents.example.org
 
 Docker CE 默认采用阿里云 Ubuntu 仓库，检查当前 codename 的 InRelease；也支持 `--official` 和含五项 Docker `.deb` 的本地目录。安装前分别配置 `/data/docker` 与 `/data/containerd`，systemd 设置 `RequiresMountsFor=/data`。已有不同 Docker/containerd 配置会停止，不自动卸载或覆盖。
 
-企业后端基于已发布的官方运行镜像，不重复编译 Node、前端或系统软件。Python 需要新增下载时，可显式传入 `UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple bash deploy/enterprise/linux/deploy.sh build`；依赖仍由 `uv sync --locked` 校验。宿主 Ubuntu 软件源、Docker CE 源、容器镜像仓库和 Python 源各自独立。GHCR 不通时应在另一台获准的 Linux/WSL 构建机准备相同镜像，不能把 ECR 地址套用到 GHCR。
+企业前后端基于已发布的官方镜像。前端用已有依赖重新编译企业页面，后端只叠加企业代码及依赖。Python 需要新增下载时，可显式传入 `UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple bash deploy/enterprise/linux/deploy.sh build`；依赖仍由 `uv sync --locked` 校验。宿主 Ubuntu 软件源、Docker CE 源、容器镜像仓库和 Python 源各自独立。GHCR 不通时应在另一台获准的 Linux/WSL 构建机准备相同镜像，不能把 ECR 地址套用到 GHCR。
 
 ## 填写实例配置
 

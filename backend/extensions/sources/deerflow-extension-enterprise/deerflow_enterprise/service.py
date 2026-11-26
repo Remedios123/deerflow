@@ -7,7 +7,7 @@ import os
 import threading
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -28,8 +28,11 @@ class Settings:
     registry_url: str | None = None
     resolve_host_header: str | None = None
     mode: str = "full"
+    model_reasoning: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self):
+        if not isinstance(self.model_reasoning, dict) or any(not name or preset not in ("deepseek", "vllm") for name, preset in self.model_reasoning.items()):
+            raise CatalogError("Enter a supported reasoning preset for each configured model ID.")
         if self.mode not in {"full", "sso_only"}:
             raise CatalogError("Enterprise mode must be full or sso_only.")
 
@@ -185,7 +188,7 @@ class EnterpriseService:
             self.store.verify_reference(reference)
         except CredentialError:
             raise CatalogError("The employee model reference is invalid; start a new run.") from None
-        self.access_token(reference["owner"])
+        self.access_token(reference["owner"], for_model=True)
         employee = self.employee(reference["owner"], reference["client_ip"])
         if employee.issuer != reference["issuer"] or employee.subject != reference["subject"] or employee.account != reference["account"]:
             raise CatalogError("Your enterprise identity changed; start a new run.")
@@ -203,10 +206,12 @@ class EnterpriseService:
             # A simultaneous sign-out has already revoked this reference.
             return
 
-    def access_token(self, owner: str) -> str:
+    def access_token(self, owner: str, *, for_model: bool = False) -> str:
         with self._locks[hash(owner) % len(self._locks)]:
             record = self._record(owner)
-            self._live_owner(owner, record)
+            user = self._live_owner(owner, record)
+            if for_model and getattr(user, "system_role", None) == "admin":
+                raise CatalogError("Administrator accounts do not run employee models.")
             refresh = record.get("refresh_token")
             if record["expires_at"] > time.time() + (60 if refresh else 0):
                 return _token_text(record["access_token"])
@@ -264,18 +269,30 @@ class EnterpriseService:
 
         if self.settings.mode != "full":
             raise CatalogError("Model calls are disabled during SSO-only acceptance.")
-        self.access_token(owner)
+        self.access_token(owner, for_model=True)
         employee = self.employee(owner, client_ip)
         reference = self.store.seal_reference({"owner": owner, "issuer": employee.issuer, "subject": employee.subject, "account": employee.account, "client_ip": employee.client_ip})
         profiles = []
         for model in self.catalog.models(employee):
+            preset = self.settings.model_reasoning.get(model.model_id)
+            options = {"use": "deerflow_enterprise.models:EmployeeChatOpenAI", "base_url": model.base_url}
+            if preset == "deepseek":
+                options = {
+                    "use": "deerflow_enterprise.models:EmployeeChatDeepSeek",
+                    "api_base": model.base_url,
+                    "reasoning": {
+                        "thinking": "optional",
+                        "dialect": "openai_extra_body",
+                        "effort": {"values": ["low", "high", "max"], "aliases": {"minimal": "low", "medium": "high"}},
+                    },
+                }
+            elif preset == "vllm":
+                options["reasoning"] = {"thinking": "optional", "dialect": "vllm_chat_template"}
             profiles.append(
                 ModelConfig(
                     name=model.model_id,
                     display_name=model.display_name,
                     model=model.model_value,
-                    use="deerflow_enterprise.models:EmployeeChatOpenAI",
-                    base_url=model.base_url,
                     api_key="enterprise-backend-resolved",
                     max_tokens=model.max_output_tokens,
                     context_window=model.context_window,
@@ -283,6 +300,7 @@ class EnterpriseService:
                     enterprise_ref=reference,
                     enterprise_model_id=model.model_id,
                     max_retries=0,
+                    **options,
                 )
             )
         scoped = base.model_copy(deep=True)

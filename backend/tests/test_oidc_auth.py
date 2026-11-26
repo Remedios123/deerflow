@@ -130,6 +130,17 @@ async def _start_oidc_login(monkeypatch, provider, path="/api/v1/auth/oauth/keyc
 
 
 @pytest.mark.asyncio
+async def test_oidc_login_redirect_sends_only_the_operator_identity_provider_hint(monkeypatch):
+    provider = _provider_config(identity_provider_hint="cas")
+    response = await _start_oidc_login(monkeypatch, provider, path="/api/v1/auth/oauth/keycloak?kc_idp_hint=other")
+    assert response.status_code == 302
+    query = parse_qs(urlsplit(response.headers["location"]).query)
+    assert query["kc_idp_hint"] == ["cas"]
+    assert query["code_challenge_method"] == ["S256"]
+    assert response.cookies["df_oidc_state_keycloak"]
+
+
+@pytest.mark.asyncio
 async def test_oidc_login_redirect_preserves_configured_endpoint_query(monkeypatch):
     from app.gateway.auth import oidc_state
 

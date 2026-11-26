@@ -20,7 +20,8 @@ auth:
     frontend_base_url: $DEER_FLOW_PUBLIC_ORIGIN
     providers:
       mcp-gateway:
-        display_name: 企业工号登录
+        display_name: 企业内部登录
+        identity_provider_hint: cas
         issuer: $KEYCLOAK_ISSUER
         client_id: $KEYCLOAK_CLIENT_ID
         client_secret: $KEYCLOAK_CLIENT_SECRET
@@ -31,6 +32,8 @@ auth:
         admin_emails: []
 sandbox:
   use: deerflow.sandbox.local:LocalSandboxProvider
+agents_api:
+  enabled: true
 tool_search:
   enabled: false
 llm_call:

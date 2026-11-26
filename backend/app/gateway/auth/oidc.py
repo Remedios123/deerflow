@@ -184,6 +184,7 @@ class OIDCService:
         state: str,
         nonce: str | None = None,
         code_challenge: str | None = None,
+        identity_provider_hint: str | None = None,
     ) -> str:
         """Build the OIDC authorization URL for the provider.
 
@@ -201,6 +202,9 @@ class OIDCService:
         if code_challenge:
             params["code_challenge"] = code_challenge
             params["code_challenge_method"] = "S256"
+
+        if identity_provider_hint:
+            params["kc_idp_hint"] = identity_provider_hint
 
         endpoint = urlsplit(metadata.authorization_endpoint)
         # OAuth endpoints may already have a query (RFC 6749 section 3.1).

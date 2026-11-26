@@ -32,24 +32,26 @@ host_check() {
 build_images() {
   host_check
   command -v python3 >/dev/null || stop '需要宿主机 python3，仅使用标准库生成 Dockerfile。'
-  local release revision backend frontend base_digest base_image name
+  local release revision backend frontend frontend_base base_digest base_image name
   release=$(basename "$source_dir")
   [[ $release =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || stop 'release 目录名不能含空格或特殊字符。'
   revision=$(git -C "$source_dir" rev-parse HEAD 2>/dev/null || cat "$source_dir/enterprise-release.txt")
   backend="deerflow-enterprise-gateway:$release"
-  frontend=ghcr.io/bytedance/deer-flow-frontend:sha-4223e07
+  frontend="deerflow-enterprise-frontend:$release"
+  frontend_base=ghcr.io/bytedance/deer-flow-frontend:sha-4223e07
   base_digest=sha256:faf7a74eec4a3897dd32cef8abcd38858fded47560661813970e05981e35d7da
   base_image="ghcr.io/bytedance/deer-flow-backend@$base_digest"
   mkdir -p "$source_dir/.enterprise-build"
   python3 "$source_dir/deploy/enterprise/linux/prepare_build.py" --source "$source_dir" --output "$source_dir/.enterprise-build"
   # Unmodified images are pulled, never rebuilt. GHCR is independent of ECR.
-  for name in "$base_image" "$frontend" public.ecr.aws/docker/library/nginx:1.31.2-alpine public.ecr.aws/docker/library/postgres:17-alpine public.ecr.aws/docker/library/redis:7-alpine enterprise-public-cn-beijing.cr.volces.com/vefaas-public/all-in-one-sandbox:1.11.0; do
+  for name in "$base_image" "$frontend_base" public.ecr.aws/docker/library/nginx:1.31.2-alpine public.ecr.aws/docker/library/postgres:17-alpine public.ecr.aws/docker/library/redis:7-alpine enterprise-public-cn-beijing.cr.volces.com/vefaas-public/all-in-one-sandbox:1.11.0; do
     "${docker[@]}" pull --platform linux/amd64 "$name"
     [[ $("${docker[@]}" image inspect --format '{{.Architecture}}' "$name") == amd64 ]] || stop "镜像架构不是 amd64：$name"
   done
-  [[ $("${docker[@]}" image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$frontend") == 4223e0710c2061d6047c7988ec6552611764e5f4 ]] || stop '上游前端镜像标签发生变化。'
-  "${docker[@]}" image inspect --format '{{join .RepoDigests "\n"}}' "$frontend" | grep -Fq '@sha256:61fa2096265e277046f36f64d6e2c5ece91e76b8203463ba4b91ad77ae439fb9' || stop '上游前端 digest 不匹配。'
+  [[ $("${docker[@]}" image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$frontend_base") == 4223e0710c2061d6047c7988ec6552611764e5f4 ]] || stop '上游前端镜像标签发生变化。'
+  "${docker[@]}" image inspect --format '{{join .RepoDigests "\n"}}' "$frontend_base" | grep -Fq '@sha256:61fa2096265e277046f36f64d6e2c5ece91e76b8203463ba4b91ad77ae439fb9' || stop '上游前端 digest 不匹配。'
   "${docker[@]}" build --platform linux/amd64 --progress plain --build-arg "UPSTREAM_BACKEND_IMAGE=$base_image" --build-arg "UV_INDEX_URL=${UV_INDEX_URL:-https://pypi.org/simple}" --build-arg "ENTERPRISE_REVISION=$revision" -f "$source_dir/.enterprise-build/backend.Dockerfile" -t "$backend" "$source_dir" 2>&1 | tee "$home/logs/build-$release.log"
+  "${docker[@]}" build --platform linux/amd64 --progress plain -f "$source_dir/deploy/enterprise/linux/Frontend.Dockerfile" -t "$frontend" "$source_dir" 2>&1 | tee "$home/logs/frontend-build-$release.log"
   local pending="$source_dir/.enterprise-build/images.env"
   printf '%s\n' "GATEWAY_IMAGE=$backend" "FRONTEND_IMAGE=$frontend" 'NGINX_IMAGE=public.ecr.aws/docker/library/nginx:1.31.2-alpine' 'POSTGRES_IMAGE=public.ecr.aws/docker/library/postgres:17-alpine' 'REDIS_IMAGE=public.ecr.aws/docker/library/redis:7-alpine' 'AIO_SANDBOX_IMAGE=enterprise-public-cn-beijing.cr.volces.com/vefaas-public/all-in-one-sandbox:1.11.0' > "$pending"
   [[ ! -e $home/config/images.env ]] || cp -p "$home/config/images.env" "$home/backups/images-$(date +%Y%m%d%H%M%S).env"

@@ -380,7 +380,7 @@ export default function LoginPage() {
                   window.location.href = `/api/v1/auth/oauth/${provider.id}?next=${encodeURIComponent(redirectPath)}&remember_me=${String(rememberMe)}`;
                 }}
               >
-                {t.login.continueWith(provider.display_name)}
+                {provider.display_name}
               </Button>
             ))}
           </div>
@@ -401,12 +401,6 @@ export default function LoginPage() {
             </button>
           </div>
         )}
-
-        <div className="text-muted-foreground text-center text-xs">
-          <Link href="/" className="hover:underline">
-            {t.login.backToHome}
-          </Link>
-        </div>
       </div>
     </div>
   );

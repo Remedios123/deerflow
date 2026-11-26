@@ -142,7 +142,8 @@ def test_refresh_invalid_grant_requires_sign_in(tmp_path):
         service.close()
 
 
-def test_request_profiles_have_references_but_never_real_keys(tmp_path):
+@pytest.mark.parametrize("preset", [None, "deepseek", "vllm"])
+def test_request_profiles_have_references_but_never_real_keys(tmp_path, preset):
     from deerflow.config.app_config import AppConfig
 
     def handler(request):
@@ -167,13 +168,23 @@ def test_request_profiles_have_references_but_never_real_keys(tmp_path):
             },
         )
 
+    from dataclasses import replace
+
     service, _, provider = configured(tmp_path, handler)
+    if preset:
+        service.settings = replace(service.settings, model_reasoning={"flash": preset})
     try:
         service.signed_in("owner-a", identity(), provider)
         original = AppConfig(models=[], sandbox={"use": "deerflow.sandbox.local:LocalSandboxProvider"})
         scoped = service.app_config(original, "owner-a", "10.1.1.2")
         assert original.models == []
-        assert scoped.get_model_config("flash").model == "real-flash"
+        profile = scoped.get_model_config("flash")
+        assert profile.model == "real-flash"
+        if preset:
+            assert profile.supports_thinking
+            assert profile.reasoning.dialect == ("openai_extra_body" if preset == "deepseek" else "vllm_chat_template")
+        else:
+            assert not profile.supports_thinking
         assert "sentinel-newapi" not in json.dumps(scoped.model_dump(mode="json"))
         assert scoped.models[0].enterprise_ref["owner"] == "owner-a"
         assert scoped.models[0].summarization_trigger_tokens == 130000

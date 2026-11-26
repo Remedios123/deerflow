@@ -340,7 +340,7 @@ export function InputBox({
   onBusySubmit,
   onStop,
   canStopStreaming = true,
-  canCreateRuns = true,
+  canCreateRuns: canCreateRunsByPermission = true,
   inputLocked = false,
   agentSkillNames,
   agentSkillsLoading = false,
@@ -435,7 +435,6 @@ export function InputBox({
   const [runInputMode, setRunInputMode] = useState<RunInputMode>("queue");
   const [runInputSending, setRunInputSending] = useState(false);
   const runInputInFlight = useRef(false);
-  const canSendBusyInput = !!onBusySubmit && canCreateRuns;
   useEffect(() => setRunInputMode("queue"), [threadId]);
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
@@ -460,6 +459,10 @@ export function InputBox({
   const { models } = useModels();
   const { user } = useAuth();
   const { thread, isMock } = useThread();
+  const canCreateRuns =
+    canCreateRunsByPermission &&
+    (user?.system_role !== "admin" || models.length > 0 || isMock);
+  const canSendBusyInput = !!onBusySubmit && canCreateRuns;
   const { attachments, textInput } = usePromptInputController();
   const setTextInput = textInput.setInput;
   const sidecar = useMaybeSidecar();

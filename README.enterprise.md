@@ -10,9 +10,11 @@
 
 [扩展设计与配置](examples/deerflow-extension-enterprise/README.md) · [部署总览](deploy/enterprise/README.md) · [Linux 服务器部署](deploy/enterprise/linux/README.md)
 
-优先部署 Linux 完整功能版本，Windows 验收延后。Linux 沿用上游多容器结构，首版保持一个 Gateway 实例、一个 worker，使用 PostgreSQL、Redis 和按线程创建的 AIO 容器沙箱。前端复用已核对的上游镜像；只在上游后端镜像上叠加企业代码。Nginx、数据库、Redis、沙箱镜像直接拉取，断网前导出完整运行镜像集合。
+优先部署 Linux 完整功能版本，Windows 验收延后。Linux 沿用上游多容器结构，首版保持一个 Gateway 实例、一个 worker，使用 PostgreSQL、Redis 和按线程创建的 AIO 容器沙箱。前端与 Gateway 复用已核对的上游基础镜像，再构建企业修改。Nginx、数据库、Redis、沙箱镜像直接拉取，断网前导出完整运行镜像集合。
 
 本仓库已经通过官方扩展管理器固定 `backend/extensions/sources/deerflow-extension-enterprise`、依赖组及 `uv.lock`；部署构建从这个快照安装。初始化配置时，将 `deploy/enterprise/config.overlay.yaml` 合并到对应上游配置，不能直接用上游示例的共享模型密钥替代企业授权流程。
+
+智能体入口由 `agents_api.enabled` 控制。企业登录通过 `identity_provider_hint` 选择 Keycloak 中的正式 CAS。管理员模型列表为空，可直接管理配置。模型高级模式按 `enterprise.json` 的 `model_reasoning` 配置，仅对已获授权且配置了推理能力的模型生效。
 
 公开仓库只包含源码和通用模板。正式服务地址、主机白名单、Keycloak client secret、部署密钥、凭据和运行数据应保存于私有实例配置。生产登录使用现有网关的正式 CAS 环境。
 
