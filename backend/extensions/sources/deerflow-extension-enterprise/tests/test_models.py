@@ -105,8 +105,8 @@ def test_model_access_failure_invalidates_employee_catalog_without_replay(status
     assert service.invalidated == ["employee-a"]
 
 
-@pytest.mark.parametrize("deepseek", [False, True])
-def test_host_factory_and_employee_provider_do_not_serialize_or_send_reference(monkeypatch, deepseek):
+@pytest.mark.parametrize(("deepseek", "thinking_enabled"), [(False, False), (True, False), (True, True)])
+def test_host_factory_and_employee_provider_do_not_serialize_or_send_reference(monkeypatch, deepseek, thinking_enabled):
     from deerflow.config.app_config import AppConfig
     from deerflow.config.model_config import ModelConfig
     from deerflow.models.factory import create_chat_model
@@ -144,10 +144,11 @@ def test_host_factory_and_employee_provider_do_not_serialize_or_send_reference(m
     config = AppConfig(models=[profile], sandbox={"use": "deerflow.sandbox.local:LocalSandboxProvider"})
     try:
         with bind_authenticated_user("employee-a"):
-            model = create_chat_model("flash", thinking_enabled=deepseek, app_config=config, attach_tracing=False)
+            model = create_chat_model("flash", thinking_enabled=thinking_enabled, reasoning_effort="high", app_config=config, attach_tracing=False)
             assert model.invoke("hello").content == "ok"
         if deepseek:
-            assert observed[0][1]["thinking"] == {"type": "enabled"}
+            assert observed[0][1]["thinking"] == {"type": "enabled" if thinking_enabled else "disabled"}
+            assert "reasoning_effort" not in observed[0][1]
         assert observed[0][0] == "Bearer sentinel-employee-a"
         assert "enterprise_ref" not in observed[0][1]
         assert "summarization_trigger_tokens" not in observed[0][1]

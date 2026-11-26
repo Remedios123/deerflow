@@ -182,6 +182,7 @@ def test_request_profiles_have_references_but_never_real_keys(tmp_path, preset):
         assert profile.model == "real-flash"
         if preset:
             assert profile.supports_thinking
+            assert not profile.supports_reasoning_effort
             assert profile.reasoning.dialect == ("openai_extra_body" if preset == "deepseek" else "vllm_chat_template")
         else:
             assert not profile.supports_thinking

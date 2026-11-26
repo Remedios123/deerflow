@@ -283,7 +283,6 @@ class EnterpriseService:
                     "reasoning": {
                         "thinking": "optional",
                         "dialect": "openai_extra_body",
-                        "effort": {"values": ["low", "high", "max"], "aliases": {"minimal": "low", "medium": "high"}},
                     },
                 }
             elif preset == "vllm":
