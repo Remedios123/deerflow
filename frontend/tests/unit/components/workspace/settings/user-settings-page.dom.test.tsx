@@ -126,6 +126,20 @@ test("lists email, read-only role, and disabled state per account", async () => 
   ).toBeTruthy();
 });
 
+test("shows the verified employee ID for an account without email", async () => {
+  rs.mocked(loadAdminUsers).mockResolvedValue([
+    admin,
+    {
+      ...suspended,
+      email: "sso-placeholder@sso.internal",
+      employee_id: "00176",
+    },
+  ]);
+  mount();
+  expect(await screen.findByText("00176")).toBeTruthy();
+  expect(screen.queryByText("sso-placeholder@sso.internal")).toBeNull();
+});
+
 test("disable toggle PATCHes only the disabled field and refreshes", async () => {
   mount();
   rs.mocked(updateUserAccount).mockResolvedValue({ ...admin, disabled: true });

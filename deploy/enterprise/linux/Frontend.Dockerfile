@@ -5,6 +5,7 @@ WORKDIR /app/frontend
 COPY ["frontend/src/app/(auth)/login/page.tsx", "src/app/(auth)/login/page.tsx"]
 COPY frontend/src/components/workspace/input-box.tsx src/components/workspace/input-box.tsx
 COPY frontend/src/components/workspace/settings/account-settings-page.tsx src/components/workspace/settings/account-settings-page.tsx
+COPY frontend/src/components/workspace/settings/user-settings-page.tsx src/components/workspace/settings/user-settings-page.tsx
 COPY frontend/src/core/auth/types.ts src/core/auth/types.ts
 COPY frontend/src/core/i18n/locales/types.ts src/core/i18n/locales/types.ts
 COPY frontend/src/core/i18n/locales/en-US.ts src/core/i18n/locales/en-US.ts

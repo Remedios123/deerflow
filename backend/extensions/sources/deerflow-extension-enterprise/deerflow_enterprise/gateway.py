@@ -54,8 +54,11 @@ class EnterpriseIdentityAdapter:
             return None
         if user.email != oidc_placeholder_email(provider_id, provider.issuer, user.oauth_id, provider.email_fallback_domain):
             return None
+        owner = str(user.id)
         try:
-            record = await asyncio.to_thread(service.store.load, str(user.id))
+            record = await asyncio.to_thread(service.store.profiles.load, owner)
+            if record is None:
+                record = await asyncio.to_thread(service.store.load, owner)
         except CredentialError:
             return None
         if not record or (record.get("provider"), record.get("issuer"), record.get("subject")) != (provider_id, provider.issuer, user.oauth_id):

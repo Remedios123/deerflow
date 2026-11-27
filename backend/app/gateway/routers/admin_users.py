@@ -28,7 +28,7 @@ from app.gateway.deps import get_user_repository, require_admin_user
 if TYPE_CHECKING:
     from app.gateway.auth.repositories.sqlite import SQLiteUserRepository
 
-from app.gateway.auth.models import UserResponse
+from app.gateway.auth.models import UserProfileResponse
 
 router = APIRouter(prefix="/api/v1/admin/users", tags=["admin-users"])
 
@@ -45,23 +45,26 @@ class UserAccountUpdate(BaseModel):
     disabled: bool | None = Field(None, description="Suspend (true) or restore (false) the account; every authentication surface rejects a disabled account")
 
 
-def _to_response(user) -> UserResponse:
-    return UserResponse(
+async def _to_response(user) -> UserProfileResponse:
+    from app.gateway.identity_adapter import employee_id_for_profile
+
+    return UserProfileResponse(
         id=str(user.id),
         email=str(user.email),
         system_role=str(user.system_role),
         needs_setup=bool(getattr(user, "needs_setup", False)),
         oauth_provider=getattr(user, "oauth_provider", None),
         disabled=bool(getattr(user, "disabled", False)),
+        employee_id=await employee_id_for_profile(user),
     )
 
 
 @router.get("")
-async def list_users(request: Request, repository: SQLiteUserRepository = Depends(get_user_repository)) -> list[UserResponse]:
+async def list_users(request: Request, repository: SQLiteUserRepository = Depends(get_user_repository)) -> list[UserProfileResponse]:
     """List all users with their system role (admin-only)."""
     await require_admin_user(request, detail="admin user listing requires an admin credential")
     users = await repository.list_users()
-    return [_to_response(user) for user in users]
+    return [await _to_response(user) for user in users]
 
 
 @router.patch("/{user_id}")
@@ -70,7 +73,7 @@ async def update_user_account(
     user_id: UUID,
     update: UserAccountUpdate,
     repository: SQLiteUserRepository = Depends(get_user_repository),
-) -> UserResponse:
+) -> UserProfileResponse:
     """Update a user's account: assign a role and/or enable/disable (admin-only).
 
     The role must be a built-in ("admin"/"user") or declared in the
@@ -116,4 +119,4 @@ async def update_user_account(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="cannot disable the last remaining active admin") from None
 
     assert user is not None
-    return _to_response(user)
+    return await _to_response(user)

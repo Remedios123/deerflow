@@ -53,3 +53,7 @@ class UserResponse(BaseModel):
         None,
         description=("Effective route permissions granted to this credential (RFC #4063 Phase 4). Only GET /api/v1/auth/me resolves them; credential-creation responses leave it None."),
     )
+
+
+class UserProfileResponse(UserResponse):
+    employee_id: str | None = Field(None, description="Verified employee ID for an SSO account without email")

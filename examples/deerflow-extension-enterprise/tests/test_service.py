@@ -147,7 +147,7 @@ def test_request_profiles_have_references_but_never_real_keys(tmp_path, preset):
     from deerflow.config.app_config import AppConfig
 
     def handler(request):
-        assert json.loads(request.content)["userAccount"] == "000123"
+        assert json.loads(request.content)["userName"] == "000123"
         return httpx.Response(
             200,
             json={
@@ -179,9 +179,11 @@ def test_request_profiles_have_references_but_never_real_keys(tmp_path, preset):
         scoped = service.app_config(original, "owner-a", "10.1.1.2")
         assert original.models == []
         profile = scoped.get_model_config("flash")
-        assert profile.model == "real-flash"
+        assert profile.model == "flash"
+        assert profile.display_name == "Flash"
         if preset:
             assert profile.supports_thinking
+            assert not profile.supports_reasoning_effort
             assert profile.reasoning.dialect == ("openai_extra_body" if preset == "deepseek" else "vllm_chat_template")
         else:
             assert not profile.supports_thinking

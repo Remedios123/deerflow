@@ -21,6 +21,7 @@ from app.gateway.auth import (
 )
 from app.gateway.auth.config import get_auth_config
 from app.gateway.auth.errors import AuthErrorCode, AuthErrorResponse
+from app.gateway.auth.models import UserProfileResponse
 from app.gateway.auth.oidc import OIDCError, OIDCService
 from app.gateway.auth.oidc_state import (
     OIDCStatePayload,
@@ -600,11 +601,7 @@ async def change_password(request: Request, response: Response, body: ChangePass
     return MessageResponse(message="Password changed successfully")
 
 
-class CurrentUserResponse(UserResponse):
-    employee_id: str | None = Field(None, description="Verified employee ID displayed for an SSO account without an email")
-
-
-@router.get("/me", response_model=CurrentUserResponse)
+@router.get("/me", response_model=UserProfileResponse)
 async def get_me(request: Request):
     """Get current authenticated user info, including effective permissions."""
     user = await get_current_user_from_request(request)
@@ -619,14 +616,10 @@ async def get_me(request: Request):
         from app.gateway.authz import resolve_route_permissions_for_request
 
         permissions = await resolve_route_permissions_for_request(request, user)
-    employee_id = None
-    if user.oauth_provider:
-        from app.gateway.identity_adapter import get_identity_adapter
+    from app.gateway.identity_adapter import employee_id_for_profile
 
-        lookup = getattr(get_identity_adapter(), "employee_id_for_profile", None)
-        if callable(lookup):
-            employee_id = await lookup(user)
-    return CurrentUserResponse(
+    employee_id = await employee_id_for_profile(user)
+    return UserProfileResponse(
         id=str(user.id),
         email=user.email,
         system_role=user.system_role,

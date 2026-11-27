@@ -7,7 +7,7 @@
 
 浏览器 → DeerFlow → Keycloak（CAS）完成登录。应用用户按 provider + subject 绑定，受保护 `employee_id` claim 为工号。无邮箱时，只有显式配置 `email_fallback_domain` 的提供方允许生成内部占位地址；占位邮箱不参与管理员提升。
 
-Gateway 从可信请求取得员工 IP，后端构造 `clientIps`、`userAccount` 和 `apex` + 工号，调用 resolve。模型目录缓存按 issuer、subject、工号、IP 隔离，TTL 60 秒，最多 256 项。模型密钥只在后端内存和发往批准 NewAPI 地址的 Authorization 头中出现。运行配置只保存经过加密完整性保护的身份引用；模型实际发送请求前重新校验员工、IP、模型、目的地址和输出上限。
+Gateway 从可信请求取得员工 IP，后端构造 `clientIps`、值为工号的 `userName`、值为 `apex` + 工号的 `userAccount`，调用 resolve。模型目录缓存按 issuer、subject、工号、IP 隔离，TTL 60 秒，最多 256 项。模型密钥只在后端内存和发往批准 NewAPI 地址的 Authorization 头中出现。运行配置只保存经过加密完整性保护的身份引用；模型实际发送请求前重新校验员工、IP、模型、目的地址和输出上限。
 
 DeerFlow 仅加载一个远程 MCP server `registry`，仅向模型提供 `search_registry_tools` 和 `invoke_tool`。独立调用拦截器也拒绝其他远程调用以及个人 MCP 连接，并把当前员工 Keycloak token 作为 Bearer 凭据发送给 Registry。内置文件、任务等工具按上游配置保留。Registry 继续负责业务 MCP 路由、权限和业务凭据。
 
@@ -47,7 +47,7 @@ DEER_FLOW_MULTI_INSTANCE=false
 - Registry 的实际部署路径：参考包为 `/airegistry-tools/mcp`，源码示例为 `/mcpgw/mcp`，不能靠猜测确定。
 - 工具发现使用单独的最小权限机器凭据，仅允许 initialize/tools/list；实际两项 tools/call 必须再次按员工 Bearer 鉴权。不得用具备业务执行权限的共享管理员 token 代替发现账号。
 - resolve 的正式 URL 与 Host 由私有配置指定；覆盖 Host 不会改变 TLS SNI/证书校验域名，默认不覆盖。
-- NewAPI 返回地址的主机白名单、TLS 信任和 HTTP Chat Completions `/v1/chat/completions`；IP 字段仅记录。
+- NewAPI 返回地址的主机白名单、TLS 信任和 HTTP Chat Completions `/v1/chat/completions`；IP 字段仅记录。DeerFlow 展示 `modelName`，向 NewAPI 发送 `modelId`。供应商端点或别名由 NewAPI 渠道处理。
 
 模型返回 401/403 时清掉当前员工目录缓存，下一次操作重新解析。失败的生成与工具调用不自动重放，避免流式部分输出和写工具的不确定重复执行。接口不可用时不会使用其他员工或共享模型密钥兜底。
 

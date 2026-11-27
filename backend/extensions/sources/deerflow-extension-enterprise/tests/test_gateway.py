@@ -20,6 +20,7 @@ async def test_asgi_model_list_and_detached_task_keep_authenticated_employee_sco
     import app.gateway.auth_middleware as auth_middleware
     import app.gateway.deps as deps
     import app.gateway.identity_adapter as host_adapter
+    import app.gateway.routers.admin_users as admin_users
     import app.gateway.routers.auth as auth_router
     import app.gateway.routers.models as models_router
     import deerflow.config.app_config as config_module
@@ -35,7 +36,7 @@ async def test_asgi_model_list_and_detached_task_keep_authenticated_employee_sco
     settings = Settings("https://models.example/resolve", {"192.0.2.10"})
 
     def resolve(request):
-        account = json.loads(request.content)["userAccount"]
+        account = json.loads(request.content)["userName"]
         return httpx.Response(
             200,
             json={
@@ -72,6 +73,12 @@ async def test_asgi_model_list_and_detached_task_keep_authenticated_employee_sco
     app.add_middleware(auth_middleware.AuthMiddleware)
     app.include_router(models_router.router)
     app.include_router(auth_router.router)
+    app.include_router(admin_users.router)
+
+    async def list_users():
+        return list(users.values())
+
+    app.dependency_overrides[admin_users.get_user_repository] = lambda: SimpleNamespace(list_users=list_users)
     release = asyncio.Event()
     tasks = []
 
@@ -96,7 +103,8 @@ async def test_asgi_model_list_and_detached_task_keep_authenticated_employee_sco
                 assert "staff-" not in profile.text
                 response = await client.get("/api/models")
                 assert response.status_code == 200, response.text
-                assert [model["name"] for model in response.json()["models"]] == ["model-" + name]
+                models = response.json()["models"]
+                assert [(item["name"], item["model"], item["display_name"]) for item in models] == [("model-" + name, "model-" + name, "Employee model")]
                 assert "sentinel-" not in response.text and "proof" not in response.text
                 response = await client.post("/api/runs/owner-test")
                 assert response.status_code == 200, response.text
@@ -137,6 +145,18 @@ async def test_asgi_model_list_and_detached_task_keep_authenticated_employee_sco
                 assert service.last_employee(str(users["alice"].id)).client_ip == "127.0.0.1"
                 response = await worker.get("/api/models", headers=create_internal_auth_headers())
                 assert response.status_code == 403
+            client.cookies.set("access_token", cookies["bob"])
+            response = await client.get("/api/v1/admin/users")
+            assert response.status_code == 403
+            service.signed_out(str(users["alice"].id))
+            assert service.store.load(str(users["alice"].id)) is None
+            client.cookies.set("access_token", cookies["admin"])
+            response = await client.get("/api/v1/admin/users")
+            assert response.status_code == 200, response.text
+            profiles = {row["id"]: row for row in response.json()}
+            assert profiles[str(users["alice"].id)]["employee_id"] == "alice"
+            assert profiles[str(users["bob"].id)].get("employee_id") is None
+            assert "staff-" not in response.text
         assert get_app_config() is base
     finally:
         release.set()

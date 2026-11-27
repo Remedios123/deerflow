@@ -35,7 +35,7 @@ class EmployeeModelAuth(httpx.Auth):
             body = json.loads(request.content)
         except (ValueError, UnicodeError):
             raise CatalogError("The model request is invalid.") from None
-        if body.get("model") != model.model_value:
+        if body.get("model") != model.model_id:
             raise CatalogError("The model grant changed; refresh the model list before continuing.")
         if not any(key in body for key in ("max_tokens", "max_completion_tokens")):
             raise CatalogError("An explicit output limit is required by your model grant.")
@@ -108,3 +108,15 @@ class EmployeeChatOpenAI(_EmployeeChatModel, PatchedChatOpenAI):
 
 class EmployeeChatDeepSeek(_EmployeeChatModel, PatchedChatDeepSeek):
     """DeepSeek thinking and tool history with the same credential boundary."""
+
+
+class EmployeeChatKimi(EmployeeChatDeepSeek):
+    """TokenHub Kimi K3 preserves reasoning history and uses its own output cap field."""
+
+    def _get_request_payload(self, input_, *, stop=None, **kwargs):
+        payload = super()._get_request_payload(input_, stop=stop, **kwargs)
+        if "max_tokens" in payload:
+            payload.setdefault("max_completion_tokens", payload.pop("max_tokens"))
+        for name in ("temperature", "top_p", "n", "frequency_penalty", "presence_penalty"):
+            payload.pop(name, None)
+        return payload

@@ -90,7 +90,7 @@ export function UserSettingsPage() {
                 className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4"
               >
                 <div>
-                  <p className="font-medium">{row.email}</p>
+                  <p className="font-medium">{row.employee_id ?? row.email}</p>
                   <p className="text-muted-foreground text-sm">
                     {text.role}: {row.system_role} ·{" "}
                     {row.disabled ? text.disabled : text.active}

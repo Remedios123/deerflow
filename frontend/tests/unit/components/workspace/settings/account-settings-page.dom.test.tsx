@@ -19,9 +19,14 @@ function renderProfile(email: string, provider?: string, employeeId?: string) {
     oauth_provider: provider,
     employee_id: employeeId,
   });
-  rs.mocked(useAuth).mockReturnValue({ user, logout: rs.fn() } as ReturnType<
-    typeof useAuth
-  >);
+  rs.mocked(useAuth).mockReturnValue({
+    user,
+    isAuthenticated: true,
+    isLoading: false,
+    logout: rs.fn().mockResolvedValue(undefined),
+    refreshUser: rs.fn().mockResolvedValue(undefined),
+    applyUser: rs.fn(),
+  });
   render(<AccountSettingsPage />);
 }
 

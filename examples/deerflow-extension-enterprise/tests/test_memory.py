@@ -80,7 +80,7 @@ def test_real_deermem_update_resolves_employee_after_browser_context_is_gone(tmp
     try:
         assert get_authenticated_user_id() is None
         assert manager._updater.update_memory([HumanMessage(content="Remember that my preferred language is Chinese."), AIMessage(content="I will remember your language preference.")], thread_id="thread-a", user_id="owner-a")
-        assert observed[0] == ("resolve", {"clientIps": ["10.1.1.2"], "userAccount": "000123", "userName": "apex000123"})
+        assert observed[0] == ("resolve", {"clientIps": ["10.1.1.2"], "userAccount": "apex000123", "userName": "000123"})
         assert observed[1] == ("model", "Bearer sentinel-memory-key")
         assert get_authenticated_user_id() is None
     finally:

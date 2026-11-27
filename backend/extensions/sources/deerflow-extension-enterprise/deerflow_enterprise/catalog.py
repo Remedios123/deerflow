@@ -40,7 +40,6 @@ class Employee:
 class ModelGrant:
     model_id: str
     display_name: str
-    model_value: str
     base_url: str
     api_key: str = field(repr=False)
     max_output_tokens: int
@@ -48,7 +47,7 @@ class ModelGrant:
     compact_tokens: int
 
     def public(self) -> dict:
-        return {"name": self.model_id, "display_name": self.display_name, "model": self.model_value, "context_window": self.context_window, "max_output_tokens": self.max_output_tokens}
+        return {"name": self.model_id, "display_name": self.display_name, "model": self.model_id, "context_window": self.context_window, "max_output_tokens": self.max_output_tokens}
 
 
 def _positive_int(value: object) -> int:
@@ -107,7 +106,7 @@ def parse_models(document: object, allowed_hosts: set[str]) -> tuple[ModelGrant,
         api_key = _text(item.get("apiKey"))
         if any(not 32 < ord(character) < 127 for character in api_key):
             raise CatalogError("The enterprise model service returned an invalid API key.")
-        result.append(ModelGrant(name, _text(item.get("modelName")), _text(item.get("modelValue")), normalize_base_url(item.get("baseUrl"), allowed_hosts), api_key, output, context, min(threshold, context - output)))
+        result.append(ModelGrant(name, _text(item.get("modelName")), normalize_base_url(item.get("baseUrl"), allowed_hosts), api_key, output, context, min(threshold, context - output)))
     return tuple(result)
 
 
@@ -140,7 +139,7 @@ class CatalogClient:
                     self._cache.move_to_end(employee)
                     return cached[1]
             try:
-                with self._client.stream("POST", self._url, json={"clientIps": [employee.client_ip], "userAccount": employee.account, "userName": "apex" + employee.account}) as response:
+                with self._client.stream("POST", self._url, json={"clientIps": [employee.client_ip], "userAccount": "apex" + employee.account, "userName": employee.account}) as response:
                     if response.status_code != 200:
                         raise CatalogError("Your enterprise model authorization is unavailable.")
                     body = bytearray()

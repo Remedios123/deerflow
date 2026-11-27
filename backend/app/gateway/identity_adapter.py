@@ -28,6 +28,13 @@ def get_identity_adapter():
     return _load(path) if path else None
 
 
+async def employee_id_for_profile(user) -> str | None:
+    if not getattr(user, "oauth_provider", None):
+        return None
+    lookup = getattr(get_identity_adapter(), "employee_id_for_profile", None)
+    return await lookup(user) if callable(lookup) else None
+
+
 async def call_with_identity_adapter(request, user, call_next):
     from fastapi import HTTPException
     from starlette.responses import JSONResponse

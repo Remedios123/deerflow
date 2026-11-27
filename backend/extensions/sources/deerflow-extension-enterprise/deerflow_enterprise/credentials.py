@@ -36,6 +36,11 @@ class CredentialStore:
         self._root = Path(root)
         self._cipher = cipher
 
+    @property
+    def profiles(self) -> CredentialStore:
+        """Verified identity metadata with a lifetime independent of access tokens."""
+        return CredentialStore(self._root / "profiles", self._cipher)
+
     def _path(self, owner: str) -> Path:
         if not isinstance(owner, str) or not owner:
             raise CredentialError("An authenticated employee is required.")

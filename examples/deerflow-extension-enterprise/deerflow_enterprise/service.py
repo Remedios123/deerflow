@@ -17,6 +17,13 @@ import httpx
 from deerflow_enterprise.catalog import CatalogClient, CatalogError, Employee
 from deerflow_enterprise.credentials import CredentialError, CredentialStore, DeploymentCipher
 
+_TENCENT_REASONING_PRESETS = {
+    "tencent-deepseek-v4-pro": "deepseek",
+    "tencent-deepseek-v4.1-flash": "deepseek",
+    "tencent-kimi-k3": "kimi-k3",
+    "tencent-glm-5.3": "glm-5.3",
+}
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -31,7 +38,7 @@ class Settings:
     model_reasoning: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self):
-        if not isinstance(self.model_reasoning, dict) or any(not name or preset not in ("deepseek", "vllm") for name, preset in self.model_reasoning.items()):
+        if not isinstance(self.model_reasoning, dict) or any(not name or preset not in ("deepseek", "vllm", "kimi-k3", "glm-5.3") for name, preset in self.model_reasoning.items()):
             raise CatalogError("Enter a supported reasoning preset for each configured model ID.")
         if self.mode not in {"full", "sso_only"}:
             raise CatalogError("Enterprise mode must be full or sso_only.")
@@ -98,11 +105,10 @@ class EnterpriseService:
         refresh = tokens.get("refresh_token")
         if refresh is not None:
             refresh = _token_text(refresh)
+        binding = {"owner": owner, "issuer": provider.issuer, "subject": identity.subject, "employee_id": account, "provider": self.settings.provider_id}
         with self._locks[hash(owner) % len(self._locks)]:
-            self.store.save(
-                owner,
-                {"owner": owner, "issuer": provider.issuer, "subject": identity.subject, "employee_id": account, "provider": self.settings.provider_id, "access_token": token, "refresh_token": refresh, "expires_at": time.time() + expiry},
-            )
+            self.store.profiles.save(owner, binding)
+            self.store.save(owner, {**binding, "access_token": token, "refresh_token": refresh, "expires_at": time.time() + expiry})
 
     def signed_out(self, owner: str):
         with self._locks[hash(owner) % len(self._locks)]:
@@ -274,25 +280,21 @@ class EnterpriseService:
         reference = self.store.seal_reference({"owner": owner, "issuer": employee.issuer, "subject": employee.subject, "account": employee.account, "client_ip": employee.client_ip})
         profiles = []
         for model in self.catalog.models(employee):
-            preset = self.settings.model_reasoning.get(model.model_id)
+            preset = self.settings.model_reasoning.get(model.model_id, _TENCENT_REASONING_PRESETS.get(model.model_id))
             options = {"use": "deerflow_enterprise.models:EmployeeChatOpenAI", "base_url": model.base_url}
-            if preset == "deepseek":
-                options = {
-                    "use": "deerflow_enterprise.models:EmployeeChatDeepSeek",
-                    "api_base": model.base_url,
-                    "reasoning": {
-                        "thinking": "optional",
-                        "dialect": "openai_extra_body",
-                        "effort": {"values": ["low", "high", "max"], "aliases": {"minimal": "low", "medium": "high"}},
-                    },
-                }
+            if preset in ("deepseek", "kimi-k3", "glm-5.3"):
+                reasoning = {"thinking": "optional" if preset == "deepseek" else "required", "dialect": "none" if preset == "kimi-k3" else "openai_extra_body"}
+                if preset == "glm-5.3":
+                    reasoning["history"] = "preserve"
+                model_class = "EmployeeChatKimi" if preset == "kimi-k3" else "EmployeeChatDeepSeek"
+                options = {"use": f"deerflow_enterprise.models:{model_class}", "api_base": model.base_url, "reasoning": reasoning}
             elif preset == "vllm":
                 options["reasoning"] = {"thinking": "optional", "dialect": "vllm_chat_template"}
             profiles.append(
                 ModelConfig(
                     name=model.model_id,
                     display_name=model.display_name,
-                    model=model.model_value,
+                    model=model.model_id,
                     api_key="enterprise-backend-resolved",
                     max_tokens=model.max_output_tokens,
                     context_window=model.context_window,

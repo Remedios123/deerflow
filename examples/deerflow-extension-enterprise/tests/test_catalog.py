@@ -24,7 +24,8 @@ def entry(**changes):
 def test_parse_models_keeps_key_private_and_compaction_conservative():
     model = parse_models({"state": True, "value": [entry()]}, {"192.0.2.10"})[0]
     assert model.model_id == "flash"
-    assert model.model_value == "real-flash"
+    assert model.public()["model"] == "flash"
+    assert model.public()["display_name"] == "Flash"
     assert model.base_url == "http://192.0.2.10:8810/v1"
     assert model.compact_tokens == 130000
     assert "sentinel-alice" not in repr(model)
@@ -75,7 +76,7 @@ def test_resolve_body_and_user_ip_cache_isolation():
         body = json.loads(request.content)
         calls.append(body)
         item = entry()
-        item["apiKey"] = "key-" + body["userAccount"]
+        item["apiKey"] = "key-" + body["userName"]
         return httpx.Response(200, json={"state": True, "value": [item]})
 
     client = CatalogClient("https://resolve.example/resolve", {"192.0.2.10"}, transport=httpx.MockTransport(respond))
@@ -85,7 +86,7 @@ def test_resolve_body_and_user_ip_cache_isolation():
         assert client.models(alice)[0].api_key != client.models(bob)[0].api_key
         client.models(alice)
         assert len(calls) == 2
-        assert calls[0] == {"clientIps": ["10.1.1.1"], "userAccount": "000123", "userName": "apex000123"}
+        assert calls[0] == {"clientIps": ["10.1.1.1"], "userAccount": "apex000123", "userName": "000123"}
         client.models(Employee("issuer", "subject-a", "000123", "10.1.1.2"))
         assert len(calls) == 3
     finally:
