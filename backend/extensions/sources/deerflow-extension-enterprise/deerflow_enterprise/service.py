@@ -16,6 +16,7 @@ import httpx
 
 from deerflow_enterprise.catalog import CatalogClient, CatalogError, Employee
 from deerflow_enterprise.credentials import CredentialError, CredentialStore, DeploymentCipher
+from deerflow_enterprise.skillhub import SkillHubSettings
 
 _TENCENT_REASONING_PRESETS = {
     "tencent-deepseek-v4-pro": "deepseek",
@@ -36,6 +37,7 @@ class Settings:
     resolve_host_header: str | None = None
     mode: str = "full"
     model_reasoning: dict[str, str] = field(default_factory=dict)
+    skillhub: SkillHubSettings = field(default_factory=SkillHubSettings)
 
     def __post_init__(self):
         if not isinstance(self.model_reasoning, dict) or any(not name or preset not in ("deepseek", "vllm", "kimi-k3", "glm-5.3") for name, preset in self.model_reasoning.items()):
@@ -50,6 +52,8 @@ class Settings:
             if not isinstance(raw, dict) or set(raw) - set(cls.__dataclass_fields__):
                 raise ValueError
             raw["model_hosts"] = set(raw["model_hosts"])
+            if "skillhub" in raw:
+                raw["skillhub"] = SkillHubSettings(**raw["skillhub"])
             settings = cls(**raw)
             url = urlsplit(settings.resolve_url)
             if url.scheme != "https" or not url.hostname or url.username is not None or url.query or url.fragment:

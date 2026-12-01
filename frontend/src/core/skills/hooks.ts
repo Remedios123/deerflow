@@ -7,7 +7,7 @@ import { loadSkills } from ".";
 export function useSkills() {
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["skills"],
-    queryFn: () => loadSkills(),
+    queryFn: ({ signal }) => loadSkills(signal),
     retry: (count, err) => !(err instanceof SkillRequestError) && count < 3,
   });
   return { skills: data ?? [], isLoading, isFetching, error, refetch };

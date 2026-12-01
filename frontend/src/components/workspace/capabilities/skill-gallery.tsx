@@ -1,13 +1,14 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import {
+  ArrowUpRightIcon,
   DownloadIcon,
   LoaderIcon,
   SparklesIcon,
   UploadIcon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 import { type ChangeEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -41,10 +42,14 @@ import {
   useSkills,
   useUploadSkillArchive,
 } from "@/core/skills/hooks";
-import type { Skill } from "@/core/skills/type";
+import { loadSkillHubStatus } from "@/core/skills/skillhub-api";
+import { isEnterpriseSkill, type Skill } from "@/core/skills/type";
 import { env } from "@/env";
 
+import { isSafeHref } from "../messages/markdown-link";
+
 import { CapabilityCard, CapabilityIcon } from "./capability-card";
+import { EnterpriseSkillGallery } from "./enterprise-skill-gallery";
 import { SkillDiagnostics } from "./skill-diagnostics";
 import { presentSkill } from "./skill-presentation";
 
@@ -53,37 +58,21 @@ const SkillExportDialog = dynamic(() => import("./skill-export-dialog"), {
 });
 
 export function SkillGallery({ query = "" }: { query?: string } = {}) {
-  const { t } = useI18n();
   const { user } = useAuth();
-  const { skills, isLoading, error } = useSkills();
-  const adminRequired =
-    error instanceof SkillRequestError && error.isAdminRequired;
   return (
     <div>
       {user?.system_role === "admin" &&
         env.NEXT_PUBLIC_STATIC_WEBSITE_ONLY !== "true" && (
           <SkillDiagnostics key={user.id} userId={user.id} />
         )}
-      {isLoading ? (
-        <div className="text-muted-foreground text-sm">{t.common.loading}</div>
-      ) : adminRequired ? (
-        <div className="text-muted-foreground text-sm">
-          {t.settings.skills.adminRequired}
-        </div>
-      ) : error ? (
-        <div>
-          {t.common.error} {error.message}
-        </div>
-      ) : (
-        <SkillList skills={skills} query={query} />
-      )}
+      <SkillList key={user?.id} query={query} />
     </div>
   );
 }
 
-function SkillList({ skills, query }: { skills: Skill[]; query: string }) {
+function SkillList({ query }: { query: string }) {
   const { t, locale } = useI18n();
-  const router = useRouter();
+  const { skills, isLoading, error } = useSkills();
   function sourceLabel(skill: Skill) {
     if (skill.category === "public") return t.capabilities.builtin;
     if (skill.category === "custom") return t.capabilities.custom;
@@ -94,8 +83,29 @@ function SkillList({ skills, query }: { skills: Skill[]; query: string }) {
 
   const { user } = useAuth();
   const isAdmin = user?.system_role === "admin";
+  const canUseSkillHub =
+    !!user && env.NEXT_PUBLIC_STATIC_WEBSITE_ONLY !== "true";
+  const skillHubStatus = useQuery({
+    queryKey: ["skillhub-status", user?.id],
+    queryFn: ({ signal }) => loadSkillHubStatus(signal),
+    enabled: canUseSkillHub,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const hasEnterpriseFilter = skillHubStatus.data?.enabled === true;
+  const publishUrl = skillHubStatus.data?.publish_url;
+  const canPublish =
+    publishUrl && /^https?:\/\//i.test(publishUrl) && isSafeHref(publishUrl);
   const [exportName, setExportName] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>("public");
+  const skillHubScope =
+    filter === "enterprise"
+      ? "ENTERPRISE"
+      : filter === "custom" &&
+          canUseSkillHub &&
+          skillHubStatus.data?.enabled !== false
+        ? "PERSONAL"
+        : null;
   const { mutate: enableSkill, isPending: isEnabling } = useEnableSkill();
   const [selectedSkill, setSelectedSkill] = useState<Skill | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -106,6 +116,7 @@ function SkillList({ skills, query }: { skills: Skill[]; query: string }) {
   const filteredSkills = useMemo(
     () =>
       skills.filter((skill) => {
+        if (isEnterpriseSkill(skill)) return false;
         const presented = presentSkill(skill, locale);
         return (
           (filter === "all" || skill.category === filter) &&
@@ -116,9 +127,6 @@ function SkillList({ skills, query }: { skills: Skill[]; query: string }) {
       }),
     [skills, filter, query, locale],
   );
-  const handleCreateSkill = () => {
-    router.push("/workspace/chats/new?mode=skill");
-  };
   const handleSkillArchive = async (event: ChangeEvent<HTMLInputElement>) => {
     if (isUploading) {
       event.target.value = "";
@@ -140,7 +148,7 @@ function SkillList({ skills, query }: { skills: Skill[]; query: string }) {
       const result = await uploadSkillArchive(archive);
       if (result.success) {
         toast.success(result.message);
-        setFilter("custom");
+        setFilter(hasEnterpriseFilter ? "all" : "custom");
       } else {
         toast.error(result.message || t.settings.skills.installFailed);
       }
@@ -189,11 +197,23 @@ function SkillList({ skills, query }: { skills: Skill[]; query: string }) {
         </p>
       </div>
       <header className="mt-2 flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={filter} onValueChange={setFilter}>
-          <TabsList className="bg-muted/50 h-9 rounded-lg">
+        <Tabs
+          value={filter}
+          onValueChange={setFilter}
+          className="max-w-full overflow-x-auto"
+        >
+          <TabsList className="bg-muted/50 h-9 rounded-lg [&>[data-slot=tabs-trigger]]:after:hidden">
             <TabsTrigger value="public" className="rounded-md px-3 text-xs">
               {t.capabilities.builtin}
             </TabsTrigger>
+            {(hasEnterpriseFilter || filter === "enterprise") && (
+              <TabsTrigger
+                value="enterprise"
+                className="rounded-md px-3 text-xs"
+              >
+                {t.capabilities.enterpriseSkills.title}
+              </TabsTrigger>
+            )}
             <TabsTrigger value="community" className="rounded-md px-3 text-xs">
               {t.capabilities.community}
             </TabsTrigger>
@@ -231,14 +251,39 @@ function SkillList({ skills, query }: { skills: Skill[]; query: string }) {
                 : t.settings.skills.installFromFile}
             </Button>
           )}
-          <Button size="sm" onClick={handleCreateSkill}>
-            <SparklesIcon className="size-4" />
-            {t.settings.skills.createSkill}
-          </Button>
+          {canPublish ? (
+            <Button size="sm" asChild>
+              <a href={publishUrl} target="_blank" rel="noopener noreferrer">
+                <ArrowUpRightIcon className="size-4" />
+                {t.capabilities.enterpriseSkills.publish}
+              </a>
+            </Button>
+          ) : (
+            <Button size="sm" disabled>
+              <ArrowUpRightIcon className="size-4" />
+              {t.capabilities.enterpriseSkills.publish}
+            </Button>
+          )}
         </div>
       </header>
-      {query.trim() &&
-      (filter === "community" || filteredSkills.length === 0) ? (
+      {skillHubScope && user ? (
+        <EnterpriseSkillGallery
+          key={skillHubScope}
+          userId={user.id}
+          scope={skillHubScope}
+          query={query.trim()}
+          status={skillHubStatus}
+        />
+      ) : isLoading ? (
+        <div className="text-muted-foreground text-sm">{t.common.loading}</div>
+      ) : error ? (
+        <div className="text-muted-foreground text-sm">
+          {error instanceof SkillRequestError && error.isAdminRequired
+            ? t.settings.skills.adminRequired
+            : `${t.common.error} ${error.message}`}
+        </div>
+      ) : query.trim() &&
+        (filter === "community" || filteredSkills.length === 0) ? (
         <div className="text-muted-foreground py-20 text-center text-sm">
           {t.capabilities.noResults}
         </div>
@@ -267,7 +312,7 @@ function SkillList({ skills, query }: { skills: Skill[]; query: string }) {
           )}
         </Empty>
       ) : filteredSkills.length === 0 ? (
-        <EmptySkill onCreateSkill={handleCreateSkill} />
+        <EmptySkill />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {filteredSkills.map((skill) => {
@@ -382,7 +427,7 @@ function SkillList({ skills, query }: { skills: Skill[]; query: string }) {
   );
 }
 
-function EmptySkill({ onCreateSkill }: { onCreateSkill: () => void }) {
+function EmptySkill() {
   const { t } = useI18n();
   return (
     <Empty>
@@ -395,9 +440,6 @@ function EmptySkill({ onCreateSkill }: { onCreateSkill: () => void }) {
           {t.settings.skills.emptyDescription}
         </EmptyDescription>
       </EmptyHeader>
-      <EmptyContent>
-        <Button onClick={onCreateSkill}>{t.settings.skills.emptyButton}</Button>
-      </EmptyContent>
     </Empty>
   );
 }

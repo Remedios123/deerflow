@@ -19,6 +19,7 @@ from app.gateway.authz import (
     resolve_skill_authorization,
 )
 from app.gateway.deps import get_config, get_optional_user_from_request, require_admin_user
+from app.gateway.external_skills import list_external_skills
 from app.gateway.path_utils import resolve_thread_virtual_path
 from app.gateway.skill_export import ExportClientDisconnected, SkillExportManifestResponse, SkillExportResponse, export_http_error, run_export_work
 from deerflow.agents.lead_agent.prompt import (
@@ -102,6 +103,7 @@ class SkillResponse(BaseModel):
     """Response model for skill information."""
 
     name: str = Field(..., description="Name of the skill")
+    display_name: str | None = Field(default=None, exclude_if=lambda value: value is None)
     description: str = Field(..., description="Description of what the skill does")
     license: str | None = Field(None, description="License information")
     category: SkillCategory = Field(..., description="Category of the skill (public, custom, or legacy)")
@@ -523,7 +525,7 @@ async def _filter_visible_skills(
     summary="List All Skills",
     description=("Retrieve a list of all available skills from both public and custom directories. When authorization is enabled, only skills visible to the caller's role are returned."),
 )
-async def list_skills(request: Request, config: AppConfig = Depends(get_config)) -> SkillsListResponse:
+async def list_skills(request: Request, config: AppConfig = Depends(get_config), response: Response = None) -> SkillsListResponse:
     """List all skills visible to the caller.
 
     Uses user-scoped storage: loads public (global) + custom (user-level +
@@ -540,9 +542,23 @@ async def list_skills(request: Request, config: AppConfig = Depends(get_config))
         logger.error(f"Failed to load skills: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to load skills.") from e
 
+    user = await get_optional_user_from_request(request)
+    external = await list_external_skills(request, user)
+    if external and response is not None:
+        response.headers["Cache-Control"] = "private, no-store"
+    native_names = {skill.name for skill in skills}
+    external_by_name = {item["name"]: item for item in external if item["name"] not in native_names}
+    skills += [
+        Skill(name=name, description=item["description"], license=None, skill_dir=Path("."), skill_file=Path("."), relative_path=Path(name), category=SkillCategory.INTEGRATION, enabled=True) for name, item in external_by_name.items()
+    ]
     visible_skills = await _filter_visible_skills(request, config, skills)
-
-    return SkillsListResponse(skills=[_skill_to_response(skill) for skill in visible_skills])
+    result = []
+    for skill in visible_skills:
+        data = _skill_to_response(skill)
+        if skill.name in external_by_name:
+            data.display_name = external_by_name[skill.name]["display_name"]
+        result.append(data)
+    return SkillsListResponse(skills=result)
 
 
 @router.post(

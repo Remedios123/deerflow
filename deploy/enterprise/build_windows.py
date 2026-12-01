@@ -43,7 +43,7 @@ def build(
     if destination.exists():
         raise SystemExit("Destination already exists; choose a new release directory.")
     for file in (
-        source / "examples/deerflow-extension-enterprise/deerflow_enterprise"
+        source / "backend/extensions/sources/deerflow-extension-enterprise/deerflow_enterprise"
     ).glob("*.py"):
         installed = runtime_venv / "Lib/site-packages/deerflow_enterprise" / file.name
         if not installed.is_file() or installed.read_bytes() != file.read_bytes():

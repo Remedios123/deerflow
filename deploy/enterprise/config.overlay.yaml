@@ -34,6 +34,8 @@ sandbox:
   use: deerflow.sandbox.local:LocalSandboxProvider
 agents_api:
   enabled: true
+skill_evolution:
+  enabled: false
 tool_search:
   enabled: false
 llm_call:

@@ -126,6 +126,7 @@ export type MockAgent = {
 
 export type MockSkill = {
   name: string;
+  display_name?: string;
   description: string;
   category?: string;
   license?: string | null;

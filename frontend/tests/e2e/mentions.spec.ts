@@ -21,6 +21,13 @@ test.beforeEach(async ({ page }) => {
     skills: [
       { name: "research", description: "Research a topic", enabled: true },
       { name: "writing", description: "Write a report", enabled: true },
+      {
+        name: "skillhub-0123456789abcdef0123456789abcdef",
+        display_name: "Expense Reports",
+        description: "Prepare an expense report",
+        enabled: true,
+        category: "integrations",
+      },
     ],
     projects: [{ id: "proj-1", name: "Research project" }],
     projectDocuments: [
@@ -39,6 +46,87 @@ test.beforeEach(async ({ page }) => {
     }),
   );
 });
+test("hides stale enterprise skill suggestions when searching after access is revoked", async ({
+  page,
+}) => {
+  const nativeSkill = {
+    name: "research",
+    description: "Research a topic",
+    enabled: true,
+  };
+  const enterpriseSkill = {
+    name: "skillhub-0123456789abcdef0123456789abcdef",
+    display_name: "Expense Reports",
+    description: "Prepare an expense report",
+    enabled: true,
+    category: "integrations",
+  };
+  let accessRevoked = false;
+  let checksAfterRevocation = 0;
+  await page.route("**/api/skills", (route) => {
+    if (accessRevoked) checksAfterRevocation += 1;
+    return route.fulfill({
+      json: {
+        skills: accessRevoked ? [nativeSkill] : [nativeSkill, enterpriseSkill],
+      },
+    });
+  });
+
+  await page.goto("/workspace/chats/new");
+  const input = composer(page);
+  const enterprise = page.getByRole("option", {
+    name: "Expense Reports Prepare an expense report",
+  });
+  await input.fill("@exp");
+  await expect(enterprise).toBeVisible();
+
+  accessRevoked = true;
+  await input.fill("@expense");
+  await expect.soft(enterprise).toBeHidden();
+  await expect.poll(() => checksAfterRevocation).toBeGreaterThan(0);
+
+  await input.fill("@research");
+  await expect(
+    page.getByRole("option", { name: "research Research a topic" }),
+  ).toBeVisible();
+});
+test("selects an enterprise skill by its display name and sends its stable reference", async ({
+  page,
+}) => {
+  await page.route("**/api/models", (route) =>
+    route.fulfill({
+      json: {
+        models: [
+          {
+            id: "test-model",
+            name: "test-model",
+            model: "test-model",
+            display_name: "Test Model",
+          },
+        ],
+        token_usage: { enabled: false },
+      },
+    }),
+  );
+  await page.goto("/workspace/chats/new");
+  const input = composer(page);
+  await input.fill("@expense");
+  await page
+    .getByRole("option", { name: "Expense Reports Prepare an expense report" })
+    .click();
+  await expect(page.getByTestId("inline-skill-reference")).toContainText(
+    "Expense Reports",
+  );
+  await input.press("End");
+  await input.pressSequentially(" prepare last month's report");
+  const request = nextRun(page);
+  await input.press("Enter");
+  expect(
+    (await request).postDataJSON().input.messages.at(-1).additional_kwargs
+      .skill_references,
+  ).toEqual(["skillhub-0123456789abcdef0123456789abcdef"]);
+});
+
 test("native undo retains the custom agent of a conversation reference", async ({
   page,
 }) => {

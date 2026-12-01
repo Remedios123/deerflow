@@ -139,8 +139,11 @@ export async function reloadSkills(): Promise<void> {
   }
 }
 
-export async function loadSkills() {
-  const skills = await fetch(`${getBackendBaseURL()}/api/skills`);
+export async function loadSkills(signal?: AbortSignal) {
+  const skills = await fetch(`${getBackendBaseURL()}/api/skills`, {
+    cache: "no-store",
+    signal,
+  });
   if (!skills.ok) {
     const detail = await readErrorDetail(skills);
     throw new SkillRequestError(skills.status, detail.message, detail);

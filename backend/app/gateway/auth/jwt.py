@@ -23,7 +23,7 @@ def create_access_token(user_id: str, expires_delta: timedelta | None = None, to
 
     Args:
         user_id: The user's UUID as string
-        expires_delta: Optional custom expiry, defaults to 7 days
+        expires_delta: Optional custom expiry, defaults to two days
         token_version: User's current token_version for invalidation
 
     Returns:

@@ -29,7 +29,7 @@ import { useExtensionMentions } from "@/core/extensions/use-mentions";
 import { useI18n } from "@/core/i18n/hooks";
 import { useInfiniteProjectDocuments } from "@/core/projects/hooks";
 import type { ProjectDocument } from "@/core/projects/types";
-import type { Skill } from "@/core/skills/type";
+import { isEnterpriseSkill, type Skill } from "@/core/skills/type";
 import { useInfiniteThreads } from "@/core/threads/hooks";
 import { agentNameOfThread, titleOfThread } from "@/core/threads/utils";
 import { isCompositionConfirmEnter, isIMEComposing } from "@/lib/ime";
@@ -62,7 +62,7 @@ export function MentionPicker({
   skills,
   skillsLoading = false,
   skillsError,
-  onRetrySkills,
+  refetchSkills,
   capability,
   onActiveOptionChange,
   selectedSkills,
@@ -82,7 +82,7 @@ export function MentionPicker({
   skills: Skill[];
   skillsLoading?: boolean;
   skillsError?: unknown;
-  onRetrySkills?: () => unknown;
+  refetchSkills: () => Promise<{ isSuccess: boolean }>;
   capability: {
     enabled: boolean;
     maxReferences: number;
@@ -116,16 +116,44 @@ export function MentionPicker({
   const rootRef = useRef<HTMLDivElement>(null);
   const compositionEndedAt = useRef(-Infinity);
   const filter = (searchInput ? search : query).toLocaleLowerCase();
+  const [skillCheckAttempt, setSkillCheckAttempt] = useState(0);
+  const skillCheck = useMemo(
+    () => ({ filter, attempt: skillCheckAttempt }),
+    [filter, skillCheckAttempt],
+  );
+  const [verifiedSkillCheck, setVerifiedSkillCheck] = useState<
+    typeof skillCheck | null
+  >(null);
+  const hasEnterpriseSkills = skills.some(isEnterpriseSkill);
+  useEffect(() => {
+    if (!hasEnterpriseSkills) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void refetchSkills().then(({ isSuccess }) => {
+        if (active && isSuccess) setVerifiedSkillCheck(skillCheck);
+      });
+    }, 200);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [hasEnterpriseSkills, refetchSkills, skillCheck]);
+  const canShowEnterpriseSkills =
+    verifiedSkillCheck === skillCheck && !skillsLoading && !skillsError;
   const extensions = useExtensionMentions(
     searchInput ? search : query,
     threadId,
   );
   const options = useMemo(() => {
     const result: Option[] = skills
-      .filter((skill) => skill.enabled)
+      .filter(
+        (skill) =>
+          skill.enabled &&
+          (canShowEnterpriseSkills || !isEnterpriseSkill(skill)),
+      )
       .map((skill) => ({
         id: `skill:${skill.name}`,
-        label: skill.name,
+        label: skill.display_name ?? skill.name,
         description: skill.description,
         selection: { kind: "skill", skill },
         selected: selectedSkills?.includes(skill.name),
@@ -172,7 +200,7 @@ export function MentionPicker({
       }
     }
     const filtered = result.filter((option) =>
-      `${option.label} ${option.description ?? ""}`
+      `${option.label} ${option.description ?? ""} ${option.selection.kind === "skill" ? option.selection.skill.name : ""}`
         .toLocaleLowerCase()
         .includes(filter),
     );
@@ -196,6 +224,7 @@ export function MentionPicker({
     });
     return filtered;
   }, [
+    canShowEnterpriseSkills,
     extensions.items,
     selectedExtensions,
     skills,
@@ -400,7 +429,11 @@ export function MentionPicker({
             onClick={() => {
               if (extensions.failed) extensions.retry();
               if (capability.error) void capability.refetch?.();
-              if (skillsError) void onRetrySkills?.();
+              if (skillsError) {
+                if (hasEnterpriseSkills)
+                  setSkillCheckAttempt((attempt) => attempt + 1);
+                else void refetchSkills();
+              }
               if (projectId && documents.isError) void documents.refetch();
               if (capability.enabled && conversations.isError)
                 void conversations.refetch();

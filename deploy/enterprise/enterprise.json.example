@@ -8,5 +8,11 @@
   "employee_claim": "employee_id",
   "registry_server": "registry",
   "registry_url": "https://REPLACE_REGISTRY_HOST/airegistry-tools/mcp",
-  "model_reasoning": {}
+  "model_reasoning": {},
+  "skillhub": {
+    "enabled": false,
+    "base_url": "https://mcpgateway.geehy.com/skillhub",
+    "cache_max_bytes": 10737418240,
+    "cache_idle_seconds": 604800
+  }
 }

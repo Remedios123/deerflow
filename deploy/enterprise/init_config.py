@@ -75,7 +75,7 @@ def initialize(
             {
                 "use": "deerflow.community.aio_sandbox:AioSandboxProvider",
                 "image": "$AIO_SANDBOX_IMAGE",
-                "replicas": 3,
+                "replicas": 4,
                 "container_prefix": "deerflow-enterprise-sandbox",
             }
         )

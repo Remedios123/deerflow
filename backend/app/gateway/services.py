@@ -17,7 +17,7 @@ import re
 import threading
 import uuid
 from collections.abc import AsyncIterator, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
@@ -32,7 +32,9 @@ from app.gateway.auth.session_cookie import ACCESS_TOKEN_COOKIE_NAME
 from app.gateway.auth_disabled import AUTH_DISABLED_USER_ID, AUTH_SOURCE_INTERNAL, AUTH_SOURCE_SESSION, get_auth_disabled_user, is_auth_disabled
 from app.gateway.authz import require_cancel_permission_if, resolve_route_permissions
 from app.gateway.deps import get_checkpointer, get_local_provider, get_run_context, get_run_manager, get_run_store, get_stream_bridge
+from app.gateway.external_skills import RUN_SKILLS_METADATA, admit_external_skills, external_skill_names
 from app.gateway.history_seed import reserve_history_seed, write_history_seed
+from app.gateway.identity_adapter import get_identity_adapter
 from app.gateway.internal_auth import (
     INTERNAL_OWNER_USER_ID_HEADER_NAME,
     INTERNAL_SYSTEM_ROLE,
@@ -2668,6 +2670,7 @@ async def start_run(
         origin = resolve_request_origin(request, body.metadata)
         run_metadata = _admit_scheduler_metadata(body.metadata, trusted=scheduled_task_runtime is not None)
         run_metadata.pop(RUN_GRANT_METADATA, None)
+        run_metadata.pop(RUN_SKILLS_METADATA, None)
         run_metadata.pop(WORKER_CHECKPOINT_RUN, None)
         run_metadata.pop(DEERFLOW_ORIGIN_KEY, None)
         if origin is not None:
@@ -2682,6 +2685,7 @@ async def start_run(
         if isinstance(config.get("metadata"), dict):
             config["metadata"] = _admit_scheduler_metadata(config["metadata"], trusted=scheduled_task_runtime is not None)
             config["metadata"].pop(RUN_GRANT_METADATA, None)
+            config["metadata"].pop(RUN_SKILLS_METADATA, None)
             config["metadata"].pop(WORKER_CHECKPOINT_RUN, None)
             config["metadata"].pop(DEERFLOW_ORIGIN_KEY, None)
             if origin is not None:
@@ -2711,6 +2715,22 @@ async def start_run(
         current_message_has_scope = current_human_message is not None and KNOWLEDGE_SCOPE_KEY in current_human_message.additional_kwargs
         replay_requires_scope_recovery = graph_input is None or isinstance(graph_input, Command) or (isinstance(target_message_id, str) and bool(target_message_id) and (replay_kind != "edit" or not current_message_has_scope))
         is_human_input_response = current_human_message is not None and "human_input_response" in current_human_message.additional_kwargs
+        # A resume inherits the previous stopped run's server-owned version binding.
+        # Ordinary turns load only skills explicitly selected in this message.
+        managed_skills = ()
+        if admitted_run is None or _is_retryable_resume_start_failure(admitted_run):
+            previous_binding = None
+            if owner_user_id and callable(getattr(get_identity_adapter(), "resolve_run_skill", None)) and ((command and command.get("resume") is not None) or is_human_input_response or graph_input is None):
+                prior_runs = await run_mgr.list_by_thread(thread_id, user_id=owner_user_id, limit=30)
+                if command and command.get("resume") is not None or is_human_input_response:
+                    previous = next((item for item in prior_runs if item.status in {RunStatus.waiting_for_input, RunStatus.interrupted}), None)
+                else:
+                    previous = prior_runs[0] if prior_runs else None
+                if previous is not None:
+                    previous_binding = (previous.metadata or {}).get(RUN_SKILLS_METADATA)
+            if previous_binding is not None or external_skill_names(current_human_message):
+                managed_skills = await admit_external_skills(request, owner_user_id, current_human_message, previous_binding)
+                run_metadata[RUN_SKILLS_METADATA] = list(managed_skills)
         # Clarification and edit-replay messages may intentionally replace the
         # source scope. If either client omits its current selector snapshot,
         # inherit the source turn's authoritative scope instead of widening the
@@ -3017,25 +3037,41 @@ async def start_run(
                     logger.warning("Scheduler tool capability is unavailable for this run", exc_info=True)
             execution_context = replace(run_ctx, scheduler_capability=scheduler_capability) if scheduler_capability is not None else run_ctx
             artifact_imports = getattr(request.state, "extension_artifact_imports", None)
-            artifact_lifetime = None
-            if artifact_imports:
-                from contextlib import AsyncExitStack
-
+            runtime_lifetime = AsyncExitStack() if artifact_imports or managed_skills else None
+            factory = agent_factory
+            if runtime_lifetime is not None:
                 from deerflow_extension_api import AgentRunError
 
-                from app.gateway.extension_artifacts import verify_imports
-
-                artifact_lifetime = AsyncExitStack()
+                storage = None
+                existing_verifier = execution_context.verify_artifacts
 
                 async def verify_artifacts():
-                    # RunContext invokes this after durable admission and before
-                    # Agent construction. A reused key never launches a worker.
-                    try:
-                        await await_drained(verify_imports(request, record.user_id, thread_id, artifact_imports, lifetime=artifact_lifetime))
-                    except AgentRunError:
-                        record.stop_reason = "artifact_conflict"
-                        raise
+                    # Called only by a started worker, after durable admission.
+                    nonlocal storage
+                    if existing_verifier is not None:
+                        await existing_verifier()
+                    if artifact_imports:
+                        from app.gateway.extension_artifacts import verify_imports
 
+                        try:
+                            await await_drained(verify_imports(request, record.user_id, thread_id, artifact_imports, lifetime=runtime_lifetime))
+                        except AgentRunError:
+                            record.stop_reason = "artifact_conflict"
+                            raise
+                    if managed_skills:
+                        scope = getattr(get_identity_adapter(), "run_skill_scope", None)
+                        if not callable(scope):
+                            raise AgentRunError(503, "Enterprise skill isolation is unavailable.")
+                        storage = await runtime_lifetime.enter_async_context(scope(record.user_id, managed_skills, thread_id, record.run_id, execution_context.app_config or app_config))
+
+                if managed_skills:
+
+                    def scoped_factory(config, *, app_config=None):
+                        if storage is None:
+                            raise AgentRunError(503, "Enterprise skill isolation is unavailable.")
+                        return agent_factory(config=config, app_config=app_config, skill_storage=storage)
+
+                    factory = scoped_factory
                 execution_context = replace(execution_context, verify_artifacts=verify_artifacts)
             try:
                 await run_agent(
@@ -3043,7 +3079,7 @@ async def start_run(
                     run_mgr,
                     record,
                     ctx=execution_context,
-                    agent_factory=agent_factory,
+                    agent_factory=factory,
                     graph_input=graph_input,
                     config=config,
                     stream_modes=stream_modes,
@@ -3054,8 +3090,8 @@ async def start_run(
                     **incarnation_kwargs,
                 )
             finally:
-                if artifact_lifetime is not None:
-                    await await_drained(artifact_lifetime.aclose())
+                if runtime_lifetime is not None:
+                    await await_drained(runtime_lifetime.aclose())
             if execution_context.agent_runs is not None and run_mgr.input_store is not None:
                 from app.gateway.run_inputs import dispatch_queued_inputs
                 from deerflow.runtime.runs.inputs import RunInputs

@@ -23,6 +23,21 @@ async def _employee_client_ip(request):
 class EnterpriseIdentityAdapter:
     uses_credentials_cipher = True
 
+    async def resolve_run_skill(self, owner, name, version=None):
+        from deerflow_enterprise.skillhub_gateway import resolve_run_skill
+
+        return await resolve_run_skill(owner, name, version)
+
+    async def list_run_skills(self, owner):
+        from deerflow_enterprise.skillhub_gateway import list_run_skills
+
+        return await list_run_skills(owner)
+
+    def run_skill_scope(self, owner, bindings, thread_id, run_id, config):
+        from deerflow_enterprise.skillhub_gateway import run_skill_scope
+
+        return run_skill_scope(owner, bindings, thread_id, run_id, config)
+
     async def signed_in(self, request, user, provider_id, provider_config, identity):
         service = await asyncio.to_thread(get_service)
         if provider_id != service.settings.provider_id:

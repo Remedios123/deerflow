@@ -10,7 +10,24 @@ import app.gateway.auth.config as cfg
 
 def test_auth_config_defaults():
     config = cfg.AuthConfig(jwt_secret="test-secret-key-123")
-    assert config.token_expiry_days == 7
+    assert config.token_expiry_days == 2
+
+
+def test_new_login_is_two_days_and_existing_login_keeps_its_signed_expiry(monkeypatch):
+    from datetime import timedelta
+
+    from app.gateway.auth.jwt import create_access_token, decode_token
+
+    secret = "test-session-lifetime-secret-32-characters"
+    monkeypatch.setattr(cfg, "_auth_config", cfg.AuthConfig(jwt_secret=secret, token_expiry_days=7))
+    previous = create_access_token("existing-employee")
+
+    cfg.set_auth_config(cfg.AuthConfig(jwt_secret=secret))
+    existing = decode_token(previous)
+    new = decode_token(create_access_token("new-employee"))
+
+    assert existing.exp - existing.iat == timedelta(days=7)
+    assert new.exp - new.iat == timedelta(days=2)
 
 
 def test_auth_config_token_expiry_range():

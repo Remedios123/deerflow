@@ -302,6 +302,33 @@ export const enUS: Translations = {
     community: "Community",
     custom: "My skills",
     allSkills: "All skills",
+    enterpriseSkills: {
+      title: "Enterprise Skills",
+      publish: "Publish skill",
+      personalEmpty:
+        "Your account has no discoverable skills in personal spaces.",
+      refresh: "Refresh",
+      activate: "Activate SkillHub",
+      accountRequired:
+        "Activate your SkillHub account, then return here and refresh.",
+      accountPending: "Your SkillHub account is pending approval.",
+      accountBlocked: "Your SkillHub account is blocked.",
+      unavailable: "SkillHub is temporarily unavailable.",
+      disabled: "Enterprise Skills are disabled on this server.",
+      skillUnavailable:
+        "This skill is unavailable. Refresh to check the current catalog.",
+      empty: "There are no enterprise skills available for your account.",
+      availableVersion: (version) => `Available version ${version}`,
+      pinnedVersion: (version) => `Pinned version ${version}`,
+      versionUnavailable: (version) =>
+        version
+          ? `Pinned version ${version} is unavailable.`
+          : "The pinned version is unavailable.",
+      reenable: "Enable the skill again to use the available version.",
+      previousPage: "Previous page",
+      nextPage: "Next page",
+      page: (page, totalPages) => `Page ${page} of ${totalPages}`,
+    },
     availablePlugins: "Available plugins",
     availableSkills: "Available skills",
     pluginHint:

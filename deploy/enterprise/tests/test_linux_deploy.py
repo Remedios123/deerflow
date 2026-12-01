@@ -37,6 +37,8 @@ def test_linux_initialization_keeps_credentials_and_enables_full_stack(tmp_path)
         config["sandbox"]["use"] == "deerflow.community.aio_sandbox:AioSandboxProvider"
     )
     assert config["sandbox"]["image"] == "$AIO_SANDBOX_IMAGE"
+    assert config["sandbox"]["replicas"] == 4
+    assert config["skill_evolution"]["enabled"] is False
     assert config["memory"]["enabled"] and config["scheduler"]["enabled"]
     assert not config["models"]
     assert (

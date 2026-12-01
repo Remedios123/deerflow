@@ -454,7 +454,7 @@ def _read_manifest(scope_root: Path) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
-def _write_manifest(scope_root: Path, source_signature: str, view_signature: str | None = None) -> None:
+def _write_manifest(scope_root: Path, source_signature: str, view_signature: str | None = None, *, transient_owner: str | None = None) -> None:
     scope_root.mkdir(parents=True, exist_ok=True)
     target = _manifest_path(scope_root)
     fd, temporary_name = tempfile.mkstemp(prefix=".projection-manifest-", suffix=".tmp", dir=scope_root)
@@ -465,6 +465,8 @@ def _write_manifest(scope_root: Path, source_signature: str, view_signature: str
     }
     if view_signature is not None:
         payload["view_signature"] = view_signature
+    if transient_owner is not None:
+        payload["transient_owner"] = transient_owner
     try:
         stream = os.fdopen(fd, "w", encoding="utf-8")
         fd = None  # The file object now owns the descriptor.
@@ -541,6 +543,9 @@ def _thread_source_signature(
     """Sign every input that changes a thread's effective skill view."""
     digest = hashlib.sha256()
     digest.update(f"policy-version:{_THREAD_PROJECTION_POLICY_VERSION}\0".encode())
+    transient_owner = getattr(storage, "transient_projection_owner", None)
+    if transient_owner is not None:
+        digest.update(f"transient-owner:{transient_owner}\0".encode())
     host_root = storage.get_skills_root_path()
     digest.update(f"host-root:{host_root}\0".encode())
     if getattr(storage, "user_id", None) is None:
@@ -723,7 +728,7 @@ def _rebuild_thread_locked(
             )
             after = _thread_source_signature(storage, allowed_skills)
             if before == after:
-                _write_manifest(scope_root, after, _view_signature(paths, "thread"))
+                _write_manifest(scope_root, after, _view_signature(paths, "thread"), transient_owner=getattr(storage, "transient_projection_owner", None))
                 return
         raise RuntimeError("Skills changed repeatedly while rebuilding the thread sandbox projection")
     except Exception:
@@ -787,6 +792,21 @@ def _ensure_thread_skill_projection(
             )
             raise
     return paths
+
+
+def remove_transient_thread_skills(storage: SkillStorage, thread_id: str, owner: str, paths_to_remove: tuple[Path, ...]) -> None:
+    """Remove run-only integrations without touching a replacement projection."""
+    paths = get_thread_skill_projection_paths(storage, thread_id)
+    scope = paths.public.parent
+    if not scope.is_dir():
+        return
+    with _projection_lock(scope):
+        manifest = _read_manifest(scope)
+        if manifest is None or manifest.get("transient_owner") != owner:
+            return
+        for path in paths_to_remove:
+            _remove_projection_relative(paths.integrations, path)
+        _manifest_path(scope).unlink(missing_ok=True)
 
 
 def rebuild_skill_projections(

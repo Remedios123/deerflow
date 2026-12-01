@@ -251,6 +251,27 @@ export interface Translations {
     community: string;
     custom: string;
     allSkills: string;
+    enterpriseSkills: {
+      title: string;
+      publish: string;
+      personalEmpty: string;
+      refresh: string;
+      activate: string;
+      accountRequired: string;
+      accountPending: string;
+      accountBlocked: string;
+      unavailable: string;
+      disabled: string;
+      skillUnavailable: string;
+      empty: string;
+      availableVersion: (version: string) => string;
+      pinnedVersion: (version: string) => string;
+      versionUnavailable: (version: string | null) => string;
+      reenable: string;
+      previousPage: string;
+      nextPage: string;
+      page: (page: number, totalPages: number) => string;
+    };
     availablePlugins: string;
     availableSkills: string;
     pluginHint: string;

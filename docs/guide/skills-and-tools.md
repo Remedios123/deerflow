@@ -71,6 +71,26 @@ establish that a package is valid or readable. The scope note remains visible
 even when there are no YAML warnings; check Gateway logs for other load failures.
 Parsing remains strict and invalid skills stay unavailable to agents.
 
+## Enterprise Skills
+
+When your organization enables SkillHub, open **Capability Center → Skills**.
+**Enterprise Skills** lists discoverable skills in Global and other non-personal
+spaces. **My skills** lists discoverable skills in personal spaces. Both catalogs
+use your SkillHub account and exclude private skills. **All skills** still includes
+packages installed locally. **Publish skill** opens the SkillHub publishing page.
+
+If you need a SkillHub account, select **Activate SkillHub** to open it in a new
+tab. Return to DeerFlow and select **Refresh** after activation or approval.
+
+Turn on a skill to pin the version available at that time. The card shows the
+pinned version. If that version becomes unavailable, you can turn the skill on
+again to pin the current version when one is available. In a chat, type `@` or
+open the **Add a reference** picker, then select the skill by its display name.
+The picker lists enabled skills that your account and agent can use.
+The picker checks SkillHub permissions when you open it or change its search.
+Enterprise skills appear after that check, and the Gateway checks access again
+when you send the message.
+
 ## Read-only knowledge sources
 
 Three retrieval tools can be configured independently in `tools[]`: document

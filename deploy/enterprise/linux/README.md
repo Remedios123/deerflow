@@ -58,6 +58,8 @@ Docker CE 默认采用阿里云 Ubuntu 仓库，检查当前 codename 的 InRele
 
 在现有 Keycloak realm 建立**一个**独立 DeerFlow confidential client，所有员工共用应用注册，各有用户会话。启用标准授权码流及 PKCE S256，精确登记 `https://站点域名/api/v1/auth/callback/mcp-gateway` 和站点 Web Origin。`mcp-gateway` 是 DeerFlow 的 provider alias，不是 client ID。沿用正式 CAS 身份提供方；启用 `profile`、现有 `basic` audience scope、受保护的 `cas-employee`/工号 mapper 和所需 offline_access。确保 ID token 中 `employee_id` 是工号，用户不能自行改该属性，邮箱可以缺省。Registry token audience 应符合现有网关校验。
 
+DeerFlow 新签发的登录凭证自签发起有效 48 小时。上线前已签发的凭证继续使用原有到期时间，升级时保留现有 JWT 签名密钥。
+
 Registry 发现使用独立机器 client，只应允许 initialize/tools/list；业务 tools/call 始终使用当前员工 Bearer。该最小权限策略需要在现有网关确认；不要用共享管理员业务执行凭据代替。不要运行旧网关中硬编码另一个 client/回调地址的脚本覆盖原有 client。
 
 将现有网关使用的有效 TLS fullchain 和私钥通过私有渠道放到 `config/tls/` 指定路径。证书应覆盖 DeerFlow 域名，DNS 指向此服务器；证书、私钥、实例 env 和模型密钥不放公共源码仓库。默认只映射 HTTPS 443；数据库、Redis、Gateway、前端无宿主端口，不占用已有 5433。
@@ -75,7 +77,27 @@ bash deploy/enterprise/linux/deploy.sh logs gateway
 
 完整包默认保留模型、Registry、后台记忆和定时任务。接口暂时不可达时仍可测 CAS、工号、邮箱可选、登录状态及账户接口；模型目录/运行会明确失败，不回退共享 key。恢复接口连通后继续模型/MCP 联调，不需要改部署模式。
 
-AIO 使用上游 DooD 方式，Gateway 挂载 Docker socket，具备创建容器的宿主机权限；沙箱容器按线程分开，生产部署需按这一信任边界管理 Gateway。首版并发沙箱数 3，可根据实际负载调 `sandbox.replicas`。数据和技能目录在宿主与容器映射保持一致。
+AIO 使用上游 DooD 方式，Gateway 挂载 Docker socket，具备创建容器的宿主机权限；沙箱容器按线程分开，生产部署需按这一信任边界管理 Gateway。新部署的 `sandbox.replicas` 为 4，是每个 Gateway 进程中活跃与空闲沙箱总数的软目标。创建新容器时，达到该值会优先清理最早释放的空闲容器；并发任务仍可创建容器，实际数量可能超过 4。空闲清理仍由 `sandbox.idle_timeout` 控制，默认 600 秒。数据和技能目录在宿主与容器映射保持一致。
+
+新部署默认关闭 Agent 自主创建和修改技能的功能。已有部署可先备份 `/data/deerflow/config/config.yaml`，再在现有 YAML 段落内修改这两个值。技能扫描由 `skill_scan` 单独配置。
+
+```yaml
+skill_evolution:
+  enabled: false
+sandbox:
+  replicas: 4
+```
+
+已有实例在维护窗口内仅重建 Gateway，使容器重新挂载修改后的配置文件。
+
+```bash
+sudo docker compose --project-name deerflow-enterprise \
+  --env-file /data/deerflow/config/site.env \
+  --env-file /data/deerflow/config/secrets.env \
+  --env-file /data/deerflow/config/images.env \
+  -f /data/deerflow/config/compose.yaml \
+  up -d --no-deps --pull never --force-recreate --wait --wait-timeout 180 gateway
+```
 
 ## 断网前留存
 
@@ -88,3 +110,57 @@ bash deploy/enterprise/linux/deploy.sh export-images
 恢复时先在 `images/<版本>` 执行 `sha256sum -c SHA256SUMS`，再 `gzip -dc images.tar.gz | sudo docker load`；恢复配套源码、config、数据库、数据和密钥，镜像清单与源码版本保持一致。不要重跑 `init` 生成新密钥。`up` 不访问外部镜像仓库。
 
 断网验收至少覆盖：重启全部服务、首次创建新沙箱、历史/上传文件恢复、CAS、两名员工的模型隔离、Registry 搜索/调用、浏览器关闭后的记忆及定时任务、注销/停用后的拒绝。仅验证旧沙箱重启不算离线首次使用通过。
+
+## 从 SkillHub 提供企业技能
+
+启用个人空间与企业技能目录分流时，先升级 SkillHub 后端并完成数据库迁移，再升级 DeerFlow Gateway 和前端。两类目录在 SkillHub 端分别搜索、鉴权和分页。DeerFlow 会检查 SkillHub 返回的范围确认，旧 SkillHub 仍运行时会提示目录不可用。
+
+在测试环境先更新 SkillHub 后端与 DeerFlow Gateway、前端。DeerFlow 镜像沿用本指南的构建及离线交付流程。SkillHub 继续使用 `v0.2.28-geehy.1` 目录。SkillHub 的镜像在能访问构建依赖的 Linux amd64 机器上准备，在生产服务器离线导入。
+
+```bash
+cd /path/to/skillhub
+docker build --platform linux/amd64 \
+  --secret id=maven_settings,src=server/.mvn/settings.xml \
+  --label com.geehy.skillhub.upstream-revision=b81af32f145c393c03051865031eae7bfbeaafa4 \
+  -f server/Dockerfile -t local/skillhub-server:v0.2.28-geehy.1-deerflow server
+docker save local/skillhub-server:v0.2.28-geehy.1-deerflow | gzip -1 > skillhub-deerflow-server.tar.gz
+sha256sum skillhub-deerflow-server.tar.gz > skillhub-deerflow-server.SHA256SUMS
+```
+
+通过堡垒机上传这两个文件和 SkillHub 仓库中的 `deploy/enterprise/linux/install-deerflow-server.py` 到 `/data/skillhub/incoming/`。现有的 SkillHub 登录补丁文件、镜像、数据库、技能和登录期限由原部署管理。
+
+```bash
+cd /data/skillhub/incoming
+sha256sum -c skillhub-deerflow-server.SHA256SUMS && \
+  sudo docker load -i skillhub-deerflow-server.tar.gz && \
+  python3 install-deerflow-server.py
+```
+
+安装器保留现有登录页配置，输出回退备份目录。保留上游后端镜像及输出的四个文件。回退时把备份里的 `compose.override.yml`、`deployment.py` 放回当前发布目录的 `deploy/enterprise/linux/`，把 `images.env`、`images.jsonl` 放回 `/data/skillhub/images/v0.2.28-geehy.1/`，执行现有 `deploy.sh up`。
+
+在 Keycloak 的 **DeerFlow confidential client** 专用 client scope 添加 Audience mapper，Access token 专用值设为 `skillhub-deerflow`。保持现有正式 CAS 和 Registry mapper。编辑 `/data/skillhub/config/site.env`，把 `YOUR_DEERFLOW_CLIENT_ID` 换成正式 DeerFlow client ID。
+
+```dotenv
+SKILLHUB_ENTERPRISE_BEARER_ENABLED=true
+SKILLHUB_ENTERPRISE_BEARER_AUDIENCE=skillhub-deerflow
+SKILLHUB_ENTERPRISE_BEARER_AUTHORIZED_PARTY=YOUR_DEERFLOW_CLIENT_ID
+```
+
+```bash
+bash /data/skillhub/current/deploy/enterprise/linux/deploy.sh up
+```
+
+在 DeerFlow 的 `/data/deerflow/config/enterprise.json` 增加以下配置，先在试点实例打开 `enabled`，再重启 Gateway 并确认两边的试点员工使用同一企业账号。旧 DeerFlow 会话如还没有新的 audience，员工退出并重新企业登录。SkillHub 未建档的员工按「开通 SkillHub」走现有审批流程。
+
+```json
+{
+  "skillhub": {
+    "enabled": true,
+    "base_url": "https://mcpgateway.geehy.com/skillhub",
+    "cache_max_bytes": 10737418240,
+    "cache_idle_seconds": 604800
+  }
+}
+```
+
+试点先验证 DeerFlow 当前技能扫描策略能通过。配置为扫描异常时拒绝的实例，需要按现有技能上传流程配置可用的审核模型。试点使用两名同权限员工和一名非成员。验证目录、首次并发使用、旧版本撤回、移出命名空间、临时不可用及恢复会话。关闭 `skillhub.enabled` 并重启可停止 DeerFlow 侧入口和运行加载。共享缓存位于 DeerFlow 的持久数据目录，启动和每日按配置清理。

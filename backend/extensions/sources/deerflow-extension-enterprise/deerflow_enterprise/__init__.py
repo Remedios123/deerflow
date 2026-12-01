@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
+from contextlib import suppress
 
 from deerflow_extension_api import AgentScope, MiddlewarePlacement, Placement, extension
+
+logger = logging.getLogger(__name__)
 
 
 class EnterpriseMiddleware:
@@ -60,10 +64,32 @@ class EnterpriseLifecycle:
         from deerflow.mcp.interceptors import require_mcp_tool_interceptor
 
         self._release_gate = require_mcp_tool_interceptor("deerflow_enterprise.registry:build_registry_interceptor")
+        from deerflow_enterprise.skillhub import get_skillhub
+
+        skillhub = await asyncio.to_thread(get_skillhub)
+        if skillhub is not None:
+            self._skillhub_cleaner = asyncio.create_task(self._prune_skillhub(skillhub), name="enterprise-skillhub-cache")
+
+    @staticmethod
+    async def _prune_skillhub(skillhub):
+        from deerflow.utils.file_io import await_drained
+
+        while True:
+            try:
+                await await_drained(asyncio.to_thread(skillhub.prune))
+            except Exception:
+                logger.warning("Enterprise skill cache cleanup failed", exc_info=True)
+            await asyncio.sleep(24 * 60 * 60)
 
     async def stop(self):
         from deerflow_enterprise.service import get_service
+        from deerflow_enterprise.skillhub import get_skillhub
 
+        if hasattr(self, "_skillhub_cleaner"):
+            self._skillhub_cleaner.cancel()
+            with suppress(asyncio.CancelledError):
+                await self._skillhub_cleaner
+        get_skillhub.cache_clear()
         if hasattr(self, "service"):
             await asyncio.to_thread(self.service.close)
             get_service.cache_clear()
@@ -73,5 +99,8 @@ class EnterpriseLifecycle:
 
 @extension(api="0.2.0", name="enterprise")
 def install(registry, config):
+    from deerflow_enterprise.skillhub_gateway import router
+
+    registry.routers([router])
     registry.middlewares(EnterpriseMiddleware())
     registry.service(EnterpriseLifecycle())

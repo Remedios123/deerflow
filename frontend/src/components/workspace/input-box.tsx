@@ -1881,6 +1881,7 @@ export function InputBox({
     !disabled &&
     !polishingInput &&
     (mentionButtonOpen || mentionQuery !== null);
+
   useLayoutEffect(() => {
     if (!showMentions) return;
     const place = () => {
@@ -1985,7 +1986,7 @@ export function InputBox({
         token = referenceToken(
           "skill",
           selection.skill.name,
-          selection.skill.name,
+          selection.skill.display_name ?? selection.skill.name,
         );
       if (selection.kind === "conversation")
         token = referenceToken(
@@ -2901,6 +2902,7 @@ export function InputBox({
           style={{ maxHeight: mentionPlacement.maxHeight }}
         >
           <MentionPicker
+            key={user?.id}
             selectedExtensions={inlineReferences(textInput.value)
               .filter((ref) => ref.kind === "extension")
               .map((ref) => ref.id)}
@@ -2916,7 +2918,7 @@ export function InputBox({
             capability={conversationCapability}
             skillsLoading={skillsLoading || skillsFetching}
             skillsError={skillsError}
-            onRetrySkills={refetchSkills}
+            refetchSkills={refetchSkills}
             onActiveOptionChange={setActiveMentionOption}
             threadId={threadId}
             projectId={projectId}
