@@ -1,5 +1,7 @@
 # Initializer merges this operator overlay into the pinned upstream example.
 models: []
+recursion_limit: 5000
+max_recursion_limit: 5000
 lead_prompt_overlay:
   append: >-
     企业业务工具通过 Registry 获取。先使用 search_registry_tools，max_results 固定为 5；

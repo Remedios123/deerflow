@@ -7,6 +7,7 @@ COPY frontend/src/components/workspace/input-box.tsx src/components/workspace/in
 COPY frontend/src/components/workspace/settings/account-settings-page.tsx src/components/workspace/settings/account-settings-page.tsx
 COPY frontend/src/components/workspace/settings/user-settings-page.tsx src/components/workspace/settings/user-settings-page.tsx
 COPY frontend/src/core/auth/types.ts src/core/auth/types.ts
+COPY frontend/src/core/threads/hooks.ts src/core/threads/hooks.ts
 COPY frontend/src/components/workspace/capabilities/enterprise-skill-gallery.tsx src/components/workspace/capabilities/enterprise-skill-gallery.tsx
 COPY frontend/src/components/workspace/capabilities/skill-gallery.tsx src/components/workspace/capabilities/skill-gallery.tsx
 COPY frontend/src/components/workspace/mentions/mention-picker.tsx src/components/workspace/mentions/mention-picker.tsx

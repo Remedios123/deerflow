@@ -38,6 +38,7 @@ def test_linux_initialization_keeps_credentials_and_enables_full_stack(tmp_path)
     )
     assert config["sandbox"]["image"] == "$AIO_SANDBOX_IMAGE"
     assert config["sandbox"]["replicas"] == 4
+    assert config["recursion_limit"] == config["max_recursion_limit"] == 5000
     assert config["skill_evolution"]["enabled"] is False
     assert config["memory"]["enabled"] and config["scheduler"]["enabled"]
     assert not config["models"]
